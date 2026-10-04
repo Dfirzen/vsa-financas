@@ -1,6 +1,6 @@
 {
   "name": "investai-desktop",
-  "version": "5.3.2",
+  "version": "5.3.3",
   "description": "InvestAI - Dashboard de Investimentos Desktop",
   "main": "main.js",
   "scripts": {
@@ -21,7 +21,8 @@
     "test:responsive": "node scripts/check-responsive.cjs",
     "test:flows": "node scripts/check-app-flows.cjs",
     "test:window": "node scripts/check-window-controls.cjs",
-    "test:fii-categories": "node scripts/check-fii-categories.cjs"
+    "test:fii-categories": "node scripts/check-fii-categories.cjs",
+    "test:etfs": "node scripts/check-etf-screen.cjs"
   },
   "author": "Diego",
   "license": "MIT",

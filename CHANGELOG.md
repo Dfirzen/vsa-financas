@@ -1,5 +1,11 @@
 # Changelog — VS&A
 
+## v5.3.3 — 04/10/2026
+- A importação da B3 reconhece o WRLD11 e descrições oficiais com “FDO INDICE” como ETF.
+- A tela de ETFs apresenta “Resultado a Mercado”, deixando explícita a comparação entre cotação atual e custo de aquisição.
+- Novo teste integrado simula R$ 4.000 em WRLD11 e valida classificação, posição, resultado e exposição internacional.
+
+
 ## v5.3.2 — 23/09/2026
 - Novo filtro por fundo imobiliário na tela de Proventos.
 - Resumo, evolução mensal ou anual, histórico e lista de pagamentos respondem ao fundo selecionado.

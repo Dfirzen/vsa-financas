@@ -19,14 +19,22 @@ XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([P.columns,
 ]),'Movimentação');
 XLSX.writeFile(workbook,path.join(extracts,'fixture.xlsx'));
 const {marketDataService} = require('../../src/services/market-data-service');
-marketDataService.getPrices = async () => {
+let testQuotes = {TEST3:12};
+try { testQuotes = {...testQuotes, ...JSON.parse(process.env.VSA_TEST_QUOTES || '{}')}; } catch (_) {}
+marketDataService.getPrices = async (tickers = []) => {
     if (app.__vsaQuoteFailure) {
         marketDataService.quoteErrors.set('TEST3','Limite temporário da Brapi atingido.');
-        return {TEST3:12};
+        return {...testQuotes};
     }
-    marketDataService.cache.TEST3 = {price:12,timestamp:Date.now()/1000};
-    marketDataService.quoteErrors.delete('TEST3');
-    return {TEST3:12};
+    const requested = tickers.length ? tickers : Object.keys(testQuotes);
+    const result = {};
+    requested.forEach(ticker => {
+        if (!Number.isFinite(testQuotes[ticker])) return;
+        result[ticker] = testQuotes[ticker];
+        marketDataService.cache[ticker] = {price:testQuotes[ticker],timestamp:Date.now()/1000};
+        marketDataService.quoteErrors.delete(ticker);
+    });
+    return result;
 };
 marketDataService.getMonthlyPrices = async () => ({TEST3:Object.fromEntries(Array.from({length:12},(_,i)=>[`2026-${String(i+1).padStart(2,'0')}`,i?12:10]))});
 marketDataService.getIndicesHistory = async () => ({CDI:{'2026-01':1,'2026-02':1},IBOV:{'2026-01':2,'2026-02':-1},IPCA:{'2026-01':.4,'2026-02':.3}});

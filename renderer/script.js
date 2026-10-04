@@ -341,58 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ==== CLASSIFICAÇÃO DE ATIVOS (FIIs, ETFs, Tesouro Direto, Ações) ====
     function classifyAsset(produtoStr, ticker, overrides = {}) {
-        const cleanTicker = ticker ? String(ticker).toUpperCase().trim() : '';
-
-        // 1. Rede de segurança: Override manual configurado pelo usuário
-        if (cleanTicker && overrides && overrides[cleanTicker]) {
-            return overrides[cleanTicker];
-        }
-
-        const pUpper = produtoStr ? String(produtoStr).toUpperCase().trim() : '';
-
-        // 2. Tesouro Direto / Renda Fixa
-        if (pUpper.includes("TESOURO") || pUpper.includes("CDB") || pUpper.match(/\bCRA\b/) || pUpper.match(/\bCRI\b/) || pUpper.match(/\bLCI\b/)) {
-            return "Tesouro Direto";
-        }
-
-        // 3. ETFs: prioridade pelo nome do produto oficial na B3 ("FUNDO DE ÍNDICE", "FDO DE INDICE", etc.) ou "ETF"
-        const hasEtfName = pUpper.includes("FUNDO DE ÍNDICE") ||
-                           pUpper.includes("FUNDO DE INDICE") ||
-                           pUpper.includes("FDO DE INDICE") ||
-                           pUpper.includes("FDO. DE INDICE") ||
-                           pUpper.includes("FDO DE ÍNDICE") ||
-                           pUpper.includes("FDO. DE ÍNDICE") ||
-                           /\bETF\b/.test(pUpper);
-
-        const isKnownEtfTicker = cleanTicker.startsWith("BOVA") ||
-                                cleanTicker.startsWith("IVVB") ||
-                                cleanTicker.startsWith("HASH") ||
-                                cleanTicker.startsWith("SMAL") ||
-                                cleanTicker.startsWith("XINA") ||
-                                cleanTicker.startsWith("SPXI") ||
-                                cleanTicker.startsWith("BRAX");
-
-        if (hasEtfName || isKnownEtfTicker) {
-            return "ETFs";
-        }
-
-        // 4. FIIs: regras robustas por nome
-        if (pUpper.includes("FUNDO DE INV IMOB") ||
-            pUpper.includes("FDO INV IMOB") ||
-            pUpper.includes("FDO. INV. IMOB") ||
-            pUpper.includes("IMOBILIARIO") ||
-            pUpper.includes("IMOBILIÁRIO") ||
-            pUpper.includes("FII ") ||
-            pUpper.endsWith(" FII")) {
-            return "FIIs";
-        }
-
-        // 5. Fallback final: ticker de 4 letras + "11" -> FIIs, senão Ações
-        if (/^[A-Z]{4}11$/.test(cleanTicker) || /^[A-Z]{4}11[A-Z]?$/.test(cleanTicker)) {
-            return "FIIs";
-        }
-
-        return "Ações";
+        return window.AssetClassifier.classify(produtoStr, ticker, overrides);
     }
 
     // ==== CORES POR CLASSE (compartilhado entre donut + patrimônio) ====
