@@ -1,6 +1,6 @@
 {
   "name": "investai-desktop",
-  "version": "5.3.3",
+  "version": "5.3.4",
   "description": "InvestAI - Dashboard de Investimentos Desktop",
   "main": "main.js",
   "scripts": {

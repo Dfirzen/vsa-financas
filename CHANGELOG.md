@@ -1,5 +1,12 @@
 # Changelog — VS&A
 
+## v5.3.4 — 06/10/2026
+- A alocação da carteira agora usa cores distintas por classe e mostra valor, percentual e patrimônio total no gráfico.
+- O indicador de posições deixou de usar um círculo de progresso sem significado e conta posições únicas em cada classe.
+- “Todas as posições” expande a tabela consolidada na Visão Executiva, incluindo FIIs, ações, ETFs, renda fixa e criptomoedas.
+- A publicação de versões por tag foi automatizada para manter o atualizador do aplicativo abastecido.
+
+
 ## v5.3.3 — 04/10/2026
 - A importação da B3 reconhece o WRLD11 e descrições oficiais com “FDO INDICE” como ETF.
 - A tela de ETFs apresenta “Resultado a Mercado”, deixando explícita a comparação entre cotação atual e custo de aquisição.

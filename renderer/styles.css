@@ -5226,7 +5226,9 @@ body.light-mode .sidebar-subitem.active {
     width: 48px;
     height: 48px;
     border-radius: 50%;
-    background: conic-gradient(#10B981 0% 92%, rgba(255, 255, 255, 0.1) 92% 100%);
+    background: rgba(20, 184, 166, 0.13);
+    border: 3px solid #14B8A6;
+    box-shadow: 0 0 18px rgba(20, 184, 166, 0.12);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -5236,8 +5238,8 @@ body.light-mode .sidebar-subitem.active {
 .health-score-circle::before {
     content: '';
     position: absolute;
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     background: var(--bg-app);
 }
@@ -5341,6 +5343,20 @@ body.light-mode .exec-period-pills {
     align-items: center;
     justify-content: center;
 }
+
+.exec-donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    text-align: center;
+}
+
+.exec-donut-center small { color: var(--text-tertiary); font-size: 0.7rem; }
+.exec-donut-center strong { color: var(--text-primary); font-size: 0.95rem; margin-top: 2px; }
 
 .exec-donut-legend {
     display: flex;

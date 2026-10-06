@@ -346,10 +346,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ==== CORES POR CLASSE (compartilhado entre donut + patrimônio) ====
     const CLASS_COLORS = {
-        'FIIs': '#3B82F6',
-        'Ações': '#6366F1',
-        'ETFs': '#8B5CF6',
-        'Tesouro Direto': '#10B981'
+        'FIIs': '#14B8A6',
+        'Ações': '#3B82F6',
+        'ETFs': '#A855F7',
+        'Tesouro Direto': '#F59E0B',
+        'Cripto': '#EC4899'
     };
     const CLASS_COLORS_ARRAY = Object.values(CLASS_COLORS);
 
@@ -458,6 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // VSA EXECUTIVE DASHBOARD — COCKPIT MULTI-ATIVOS
     // =========================================================================
     let currentExecPeriod = 'YTD';
+    let showAllExecutivePositions = false;
 
     function initExecutiveDashboard() {
         const periodBtns = document.querySelectorAll('#exec-period-filters .exec-period-btn');
@@ -473,8 +475,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const btnViewAll = document.getElementById('btn-view-all-positions');
         if (btnViewAll) {
             btnViewAll.addEventListener('click', () => {
-                const fiiNav = document.querySelector('.nav-item[data-target="visao-geral"]');
-                if (fiiNav) fiiNav.click();
+                showAllExecutivePositions = !showAllExecutivePositions;
+                renderExecutiveDashboard();
             });
         }
     }
@@ -638,19 +640,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const elHealthNum = document.getElementById('exec-health-num');
         const elHealthStatus = document.getElementById('exec-health-status');
+        const elHealthDetail = document.getElementById('exec-health-detail');
         if (elHealthNum && elHealthStatus) {
-            let numAtivos = 0;
-            if (categories) {
-                Object.values(categories).forEach(c => {
-                    if (c.ativos) numAtivos += Object.values(c.ativos).filter(a => a.quant > 0).length;
-                });
-            }
-            numAtivos += (multiAssets.manualAssets || []).length;
-            numAtivos += (multiAssets.rendaFixa || []).length;
-            numAtivos += (multiAssets.cripto || []).length;
+            const uniquePositions = new Set();
+            const activeClasses = new Set();
+            Object.entries(categories || {}).forEach(([className, category]) => {
+                Object.entries(category.ativos || {}).filter(([, asset]) => asset.quant > 0).forEach(([ticker]) => uniquePositions.add(`market:${ticker}`));
+                if (Object.values(category.ativos || {}).some(asset => asset.quant > 0)) activeClasses.add(className);
+            });
+            (multiAssets.manualAssets || []).filter(asset => (parseFloat(asset.quant) || 0) > 0).forEach(asset => {
+                uniquePositions.add(`market:${String(asset.ticker || '').toUpperCase()}`);
+                activeClasses.add(asset.classe || 'Outros');
+            });
+            (multiAssets.rendaFixa || []).forEach(asset => { uniquePositions.add(`rf:${asset.id || asset.nome}`); activeClasses.add('Renda Fixa'); });
+            (multiAssets.cripto || []).filter(asset => (parseFloat(asset.quant) || 0) > 0).forEach(asset => { uniquePositions.add(`crypto:${asset.id || asset.simbolo}`); activeClasses.add('Cripto'); });
 
-            elHealthNum.textContent = numAtivos;
-            elHealthStatus.textContent = 'Ativos cadastrados';
+            elHealthNum.textContent = uniquePositions.size;
+            elHealthStatus.textContent = uniquePositions.size === 1 ? 'Posição ativa' : 'Posições ativas';
+            if (elHealthDetail) elHealthDetail.textContent = `${activeClasses.size} classe${activeClasses.size === 1 ? '' : 's'} com saldo na carteira`;
         }
 
         // Gráficos e seções
@@ -821,7 +828,9 @@ document.addEventListener('DOMContentLoaded', () => {
             : [fiiPat, acoesPat, etfsPat, rfPat, criptoPat];
 
         const labels = ['Fundos Imobiliários (FIIs)', 'Ações', 'ETFs', 'Renda Fixa', 'Cripto'];
-        const colors = ['#10B981', '#3B82F6', '#06B6D4', '#8B5CF6', '#F59E0B'];
+        const colors = [CLASS_COLORS.FIIs, CLASS_COLORS['Ações'], CLASS_COLORS.ETFs, CLASS_COLORS['Tesouro Direto'], CLASS_COLORS.Cripto];
+        const centerTotal = document.getElementById('exec-donut-total');
+        if (centerTotal) centerTotal.textContent = total.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL', maximumFractionDigits: 0});
 
         if (charts.execAlocacao) {
             charts.execAlocacao.destroy();
@@ -874,7 +883,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <span class="exec-donut-dot" style="background: ${colors[idx]};"></span>
                                 <span style="color: var(--text-secondary);">${label}</span>
                             </div>
-                            <span class="exec-donut-val">${pct.toFixed(1)}%</span>
+                            <span class="exec-donut-val">${val.toLocaleString('pt-BR', {style:'currency', currency:'BRL'})} · ${pct.toFixed(1)}%</span>
                         </div>
                     `;
                 }
@@ -984,25 +993,39 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         allItems.sort((a, b) => b.posicao - a.posicao);
-        const top5 = allItems.slice(0, 5);
+        const visibleItems = showAllExecutivePositions ? allItems : allItems.slice(0, 5);
+        const positionsButton = document.getElementById('btn-view-all-positions');
+        if (positionsButton) {
+            positionsButton.hidden = allItems.length <= 5;
+            positionsButton.textContent = showAllExecutivePositions ? 'Mostrar principais' : `Todas as posições (${allItems.length})`;
+            positionsButton.setAttribute('aria-expanded', String(showAllExecutivePositions));
+        }
 
-        if (top5.length === 0) {
+        if (visibleItems.length === 0) {
             tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 18px; color: var(--text-tertiary);">Nenhum ativo importado ainda. Importe seu extrato B3 ou adicione ativos manualmente para consolidar.</td></tr>`;
             return;
         }
 
         const tot = totalConsolidado > 0 ? totalConsolidado : 1;
         let html = '';
-        top5.forEach(asset => {
+        visibleItems.forEach(asset => {
             const peso = (asset.posicao / tot) * 100;
             const isPos = asset.retorno >= 0;
             const imported = Object.values(categories || {}).map(c => c.ativos?.[asset.ticker]).find(Boolean);
             const income = (window.dashboardState?.yieldTransactions || []).filter(t => t.ticker === asset.ticker).reduce((sum,t) => sum + t.valTotal, 0);
             const detail = imported ? `<small style="display:block; color:var(--text-secondary); font-weight:400;">Custo importado: ${imported.investedVal.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}<br>Proventos no período: ${income.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</small>` : '';
+            const badgeColors = {
+                'FII': ['rgba(20, 184, 166, 0.15)', '#2DD4BF'],
+                'Ação': ['rgba(59, 130, 246, 0.15)', '#60A5FA'],
+                'ETF': ['rgba(168, 85, 247, 0.15)', '#C084FC'],
+                'Renda Fixa': ['rgba(245, 158, 11, 0.15)', '#FBBF24'],
+                'Cripto': ['rgba(236, 72, 153, 0.15)', '#F472B6']
+            };
+            const badgeColor = badgeColors[asset.classe] || ['rgba(107, 114, 128, 0.15)', '#9CA3AF'];
             html += `
                 <tr>
                     <td style="font-weight: 700; color: var(--text-primary);">${escapeHtml(asset.ticker)}</td>
-                    <td><span class="sidebar-badge-pro" style="background: rgba(16, 185, 129, 0.15); color: #34D399;">${asset.classe}</span></td>
+                    <td><span class="sidebar-badge-pro" style="background: ${badgeColor[0]}; color: ${badgeColor[1]};">${asset.classe}</span></td>
                     <td style="font-weight: 600;">${asset.posicao.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}${detail}</td>
                     <td style="color: var(--text-secondary);">${peso.toFixed(1)}%</td>
                     <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${asset.retorno.toFixed(2)}%</td>
@@ -1018,11 +1041,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const tot = total > 0 ? total : 1;
         const classes = [
-            { name: 'Fundos Imobiliários', atual: (fiiPat / tot) * 100, ideal: 40, color: '#10B981' },
-            { name: 'Ações Brasileiras', atual: (acoesPat / tot) * 100, ideal: 25, color: '#3B82F6' },
-            { name: 'ETFs Globais', atual: (etfsPat / tot) * 100, ideal: 15, color: '#06B6D4' },
-            { name: 'Renda Fixa & Reserva', atual: (rfPat / tot) * 100, ideal: 15, color: '#8B5CF6' },
-            { name: 'Criptomoedas', atual: (criptoPat / tot) * 100, ideal: 5, color: '#F59E0B' }
+            { name: 'Fundos Imobiliários', atual: (fiiPat / tot) * 100, ideal: 40, color: CLASS_COLORS.FIIs },
+            { name: 'Ações Brasileiras', atual: (acoesPat / tot) * 100, ideal: 25, color: CLASS_COLORS['Ações'] },
+            { name: 'ETFs Globais', atual: (etfsPat / tot) * 100, ideal: 15, color: CLASS_COLORS.ETFs },
+            { name: 'Renda Fixa & Reserva', atual: (rfPat / tot) * 100, ideal: 15, color: CLASS_COLORS['Tesouro Direto'] },
+            { name: 'Criptomoedas', atual: (criptoPat / tot) * 100, ideal: 5, color: CLASS_COLORS.Cripto }
         ];
 
         let html = '';
