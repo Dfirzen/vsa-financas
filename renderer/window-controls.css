@@ -5,7 +5,39 @@ body.windows-custom-frame .app-main-wrapper {
     min-height: calc(100vh - 38px);
 }
 
-body.windows-custom-frame { padding-top: 38px; }
+body.windows-custom-frame { padding-top: 0; }
+
+body.windows-custom-frame .app-container {
+    margin-top: 38px;
+}
+
+body.windows-custom-frame .app-sidebar,
+body.windows-custom-frame .app-topbar {
+    top: 38px;
+}
+
+body.windows-custom-frame .app-sidebar {
+    position: fixed;
+    left: 0;
+    top: 38px;
+    height: calc(100vh - 38px);
+    max-height: calc(100vh - 38px);
+    align-self: flex-start;
+    transition: none;
+}
+
+body.windows-custom-frame .app-main-wrapper {
+    margin-left: 260px;
+    width: calc(100% - 260px);
+}
+
+@media (max-width: 1200px) {
+    body.windows-custom-frame .app-main-wrapper { margin-left: 220px; width: calc(100% - 220px); }
+}
+
+@media (max-width: 800px) {
+    body.windows-custom-frame .app-main-wrapper { margin-left: 190px; width: calc(100% - 190px); }
+}
 
 .app-window-bar {
     height: 38px;

@@ -4789,7 +4789,7 @@ body.light-mode .construction-card:not(.completed) .construction-bars .bar.activ
     flex-direction: column;
     justify-content: space-between;
     z-index: 105;
-    padding: 20px 14px;
+    padding: 0 14px 20px;
     transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -4799,9 +4799,14 @@ body.light-mode .app-sidebar {
 }
 
 .sidebar-header {
-    padding: 4px 8px 18px 8px;
+    min-height: 70px;
+    margin: 0 -14px 16px;
+    padding: 12px 22px;
     border-bottom: 1px solid var(--border-color);
-    margin-bottom: 16px;
+    display: flex;
+    align-self: flex-start;
+    align-items: center;
+    flex: 0 0 70px;
 }
 
 .sidebar-menu {

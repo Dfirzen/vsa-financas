@@ -6,6 +6,20 @@
     if (api.customWindowFrame) {
         document.body.classList.add('windows-custom-frame');
         bar.hidden = false;
+        const sidebar = document.querySelector('.app-sidebar');
+        const topbar = document.querySelector('.app-topbar');
+        if (sidebar) {
+            sidebar.style.setProperty('position', 'fixed', 'important');
+            sidebar.style.setProperty('left', '0', 'important');
+            sidebar.style.setProperty('top', '38px', 'important');
+            sidebar.style.setProperty('height', 'calc(100vh - 38px)', 'important');
+            sidebar.style.setProperty('max-height', 'calc(100vh - 38px)', 'important');
+            sidebar.style.setProperty('transform', 'none', 'important');
+            sidebar.style.setProperty('min-height', '0', 'important');
+            sidebar.style.setProperty('align-self', 'flex-start', 'important');
+            sidebar.style.setProperty('transition', 'none', 'important');
+        }
+        if (topbar) topbar.style.setProperty('top', '38px', 'important');
     }
 
     const setMaximized = ({ maximized } = {}) => {

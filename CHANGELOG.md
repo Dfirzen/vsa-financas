@@ -1,5 +1,11 @@
 # Changelog — VS&A
 
+## v5.3.5 — 11/10/2026
+- Ajuste no alinhamento do cabeçalho da barra lateral e da barra superior com a moldura de janela personalizada no Windows.
+- Otimização do posicionamento fixo da sidebar e margens do conteúdo principal para evitar desalinhamento visual na rolagem.
+- Atualização dos testes automatizados de controle e alinhamento de janelas.
+
+
 ## v5.3.4 — 06/10/2026
 - A alocação da carteira agora usa cores distintas por classe e mostra valor, percentual e patrimônio total no gráfico.
 - O indicador de posições deixou de usar um círculo de progresso sem significado e conta posições únicas em cada classe.
