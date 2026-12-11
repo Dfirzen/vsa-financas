@@ -11,38 +11,46 @@
     "test:electron": "node scripts/smoke-electron.cjs",
     "prebuild": "npm run check:privacy && npm run prepare:renderer && npm test",
     "build": "electron-builder --publish never",
+    "prebuild:win": "npm run check:privacy && npm run prepare:renderer && npm test",
+    "build:win": "electron-builder --win nsis --publish never",
+    "prebuild:linux": "npm run check:privacy && npm run prepare:renderer && npm test",
+    "build:linux": "electron-builder --linux AppImage --publish never",
     "build:minor": "npm run build",
     "build:major": "npm run build",
-    "release:patch": "node scripts/bump-version.js patch && npm run build && electron-builder --publish always",
-    "release:minor": "node scripts/bump-version.js minor && npm run build && electron-builder --publish always",
-    "release:major": "node scripts/bump-version.js major && npm run build && electron-builder --publish always",
+    "release:patch": "node scripts/release-guard.cjs",
+    "release:minor": "node scripts/release-guard.cjs",
+    "release:major": "node scripts/release-guard.cjs",
     "check:privacy": "node scripts/check-privacy.cjs",
     "check:history": "node scripts/check-privacy.cjs --history",
     "test:responsive": "node scripts/check-responsive.cjs",
+    "test:a11y": "node scripts/check-accessibility.cjs",
     "test:flows": "node scripts/check-app-flows.cjs",
     "test:window": "node scripts/check-window-controls.cjs",
     "test:fii-categories": "node scripts/check-fii-categories.cjs",
-    "test:etfs": "node scripts/check-etf-screen.cjs"
+    "test:etfs": "node scripts/check-etf-screen.cjs",
+    "audit": "npm audit --audit-level=high",
+    "sbom": "npm sbom --sbom-format cyclonedx --loglevel=error > sbom.cdx.json",
+    "release:checksums": "node scripts/release-artifacts.cjs create dist-electron",
+    "release:verify": "node scripts/release-artifacts.cjs verify dist-electron"
   },
   "author": "Diego",
   "license": "MIT",
   "dependencies": {
-    "@anthropic-ai/sdk": "0.127.0",
-    "@google/generative-ai": "^0.21.0",
-    "chart.js": "4.5.1",
+    "@anthropic-ai/sdk": "1.20.0",
+    "@google/genai": "3.9.0",
+    "chart.js": "4.6.3",
     "chartjs-plugin-datalabels": "2.2.0",
-    "dompurify": "3.4.15",
-    "electron-updater": "^6.8.9",
-    "gsap": "3.13.0",
-    "marked": "15.0.12",
-    "node-fetch": "^2.7.0",
-    "openai": "^4.78.0",
+    "dompurify": "3.5.1",
+    "electron-updater": "6.8.11",
+    "gsap": "3.15.1",
+    "marked": "18.4.1",
+    "openai": "7.72.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
-    "electron": "44.4.3",
-    "electron-builder": "26.15.3"
+    "@playwright/test": "1.66.0",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "com.investai.desktop",
@@ -59,7 +67,15 @@
     },
     "win": {
       "target": "nsis",
-      "icon": "Icone.png"
+      "icon": "Icone.png",
+      "artifactName": "VSA-v${version}-setup.${ext}",
+      "forceCodeSigning": false,
+      "verifyUpdateCodeSignature": true,
+      "signtoolOptions": {
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
     },
     "files": [
       "main.js",
@@ -68,6 +84,24 @@
       "renderer/**/*",
       "Icone.png",
       "CHANGELOG.md"
-    ]
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "icon": "Icone.png",
+      "artifactName": "VSA-v${version}-linux.${ext}",
+      "maintainer": "Diego",
+      "syncDesktopName": true,
+      "executableName": "VSA"
+    },
+    "appImage": {
+      "artifactName": "VSA-v${version}-linux.${ext}"
+    }
+  },
+  "desktopName": "com.investai.desktop.desktop",
+  "engines": {
+    "node": ">=22.12"
   }
 }
