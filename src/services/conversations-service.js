@@ -7,14 +7,45 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { writeJson } = require('./json-store');
+const { writeJson, readJson, quarantineFile, isPlainObject } = require('./json-store');
 
 const MAX_MESSAGES_PER_CONVERSATION = 60;
+const MAX_CONVERSATIONS = 100;
+const MAX_TITLE_LENGTH = 200;
+const MAX_MESSAGE_LENGTH = 30000;
+const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+const validConversation = c => isPlainObject(c) && validId(c.id) && typeof c.title === 'string' && c.title.length <= MAX_TITLE_LENGTH && Array.isArray(c.messages) && c.messages.length <= MAX_MESSAGES_PER_CONVERSATION && c.messages.every(m => isPlainObject(m) && ['user','bot'].includes(m.role) && typeof m.content === 'string' && m.content.length <= MAX_MESSAGE_LENGTH);
+const validStore = d => isPlainObject(d) && (d.active_id === null || validId(d.active_id)) && Array.isArray(d.conversations) && d.conversations.length <= MAX_CONVERSATIONS && d.conversations.every(validConversation);
+
+function normalizeStore(data) {
+    if (!isPlainObject(data) || !Array.isArray(data.conversations)) return null;
+    const seen = new Set();
+    const conversations = [];
+    for (const c of data.conversations) {
+        if (!isPlainObject(c) || !validId(c.id) || seen.has(c.id) || !Array.isArray(c.messages)) continue;
+        seen.add(c.id);
+        const messages = c.messages
+            .filter(m => isPlainObject(m) && ['user', 'bot'].includes(m.role) && typeof m.content === 'string')
+            .slice(-MAX_MESSAGES_PER_CONVERSATION)
+            .map(m => ({...m, content: m.content.slice(0, MAX_MESSAGE_LENGTH)}));
+        conversations.push({
+            ...c,
+            title: typeof c.title === 'string' && c.title ? c.title.slice(0, MAX_TITLE_LENGTH) : 'Conversa',
+            messages
+        });
+        if (conversations.length >= MAX_CONVERSATIONS) break;
+    }
+    return {
+        active_id: conversations.some(c => c.id === data.active_id) ? data.active_id : (conversations[0]?.id ?? null),
+        conversations
+    };
+}
 
 class ConversationsService {
-    constructor() {
-        this._dataDir = null;
-        this._conversationsFile = null;
+    constructor(dataDir = null) {
+        this._dataDir = dataDir;
+        this._conversationsFile = dataDir ? path.join(dataDir, 'conversations.json') : null;
+        if (dataDir) fs.mkdirSync(dataDir, {recursive: true});
     }
 
     _initPaths() {
@@ -34,14 +65,21 @@ class ConversationsService {
 
     _load() {
         this._initPaths();
-        if (!fs.existsSync(this._conversationsFile)) {
+        const result = readJson(this._conversationsFile, {
+            fallback: { active_id: null, conversations: [] },
+            validate: isPlainObject,
+            label: 'histórico de conversas'
+        });
+        this.lastRecovery = result.recovered ? result : null;
+        if (result.recovered) return result.data;
+        const normalized = normalizeStore(result.data);
+        if (!normalized) {
+            const quarantinePath = quarantineFile(this._conversationsFile);
+            this.lastRecovery = {recovered: true, quarantinePath, error: 'Histórico de conversas inválido preservado em quarentena.'};
             return { active_id: null, conversations: [] };
         }
-        try {
-            return JSON.parse(fs.readFileSync(this._conversationsFile, 'utf-8'));
-        } catch (e) {
-            throw new Error('Histórico de conversas inválido. O arquivo original foi preservado.');
-        }
+        if (!validStore(result.data)) this._save(normalized);
+        return normalized;
     }
 
     _save(data) {
@@ -58,12 +96,13 @@ class ConversationsService {
         const id = crypto.randomUUID ? crypto.randomUUID() : `conv_${Date.now()}`;
         const conv = {
             id,
-            title: title || `Conversa ${new Date().toLocaleDateString('pt-BR')}`,
+            title: String(title || `Conversa ${new Date().toLocaleDateString('pt-BR')}`).slice(0, MAX_TITLE_LENGTH),
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
             messages: []
         };
         data.conversations.unshift(conv); // newest first
+        data.conversations = data.conversations.slice(0, MAX_CONVERSATIONS);
         data.active_id = id;
         this._save(data);
         return conv;
@@ -128,6 +167,7 @@ class ConversationsService {
      * Returns the updated message list.
      */
     appendMessage(conversationId, role, content) {
+        if (!validId(conversationId) || !['user', 'bot'].includes(role) || typeof content !== 'string' || !content || content.length > MAX_MESSAGE_LENGTH) return [];
         const data = this._load();
         const conv = data.conversations.find(c => c.id === conversationId);
         if (!conv) return [];
@@ -179,7 +219,8 @@ class ConversationsService {
         const data = this._load();
         const conv = data.conversations.find(c => c.id === conversationId);
         if (!conv) return false;
-        conv.title = newTitle;
+        if (typeof newTitle !== 'string' || !newTitle.trim() || newTitle.length > MAX_TITLE_LENGTH) return false;
+        conv.title = newTitle.trim();
         conv.updated_at = new Date().toISOString();
         this._save(data);
         return true;
@@ -187,4 +228,4 @@ class ConversationsService {
 }
 
 const conversationsService = new ConversationsService();
-module.exports = { conversationsService };
+module.exports = { conversationsService, ConversationsService };
