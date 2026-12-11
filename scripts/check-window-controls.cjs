@@ -11,6 +11,21 @@ const assert = require('node:assert/strict');
     const app = await electron.launch({args: [path.resolve(__dirname, '../tests/fixtures/electron-main.cjs')], env});
     try {
         const page = await app.firstWindow();
+        await page.waitForFunction(() => !!window.api && !!document.body && !!window.dashboardState);
+        if (process.platform !== 'win32') {
+            assert.equal(await page.evaluate(() => window.api.customWindowFrame), false);
+            assert.equal(await page.locator('#app-window-bar').isHidden(), true);
+            assert.equal(await page.evaluate(() => document.body.classList.contains('windows-custom-frame')), false);
+            const state = await page.evaluate(() => window.api.windowAction('state'));
+            assert.equal(typeof state.maximized, 'boolean');
+            // Xvfb has no window manager, so native maximize is not observable
+            // here. The IPC round-trip is covered above; real maximize/restore
+            // remains covered by the Windows branch and manual Bazzite test.
+            const toggled = await page.evaluate(() => window.api.windowAction('toggle-maximize'));
+            assert.equal(typeof toggled.maximized, 'boolean');
+            console.log('Controles da janela OK no Linux: moldura nativa, barra customizada oculta e IPC de janela.');
+            return;
+        }
         await page.waitForSelector('#app-window-bar:not([hidden])');
         assert.equal(await page.locator('#app-window-bar').isVisible(), true);
         await page.evaluate(() => { const spacer=document.createElement('div');spacer.style.height='1800px';document.querySelector('.app-main-wrapper').appendChild(spacer);window.scrollTo(0,900); });
