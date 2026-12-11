@@ -97,3 +97,64 @@ test('monthly audit reconciles price losses and cash income separately', () => {
 test('six percent price appreciation is independent of purchased quantity', () => {
     assert.equal(P.monthlyReturns([tx('20260101',90,9000)],{TEST3:{'2026-01':106}},[],new Date(2026,0,31))['2026-01'],6);
 });
+
+test('same-day buy and sale in a descending extract keep chronological order', () => {
+    const buy = row({Data:'10/01/2026',Quantidade:10,'Valor da Operação':100});
+    const sale = row({Data:'10/01/2026',Movimentação:'Venda',Quantidade:10,'Valor da Operação':120});
+    const laterIncome = row({Data:'15/02/2026',Movimentação:'Rendimento',Quantidade:10,'Valor da Operação':5});
+    const descending = account(laterIncome, sale, buy);
+    const a = descending.categories.Ações.ativos.TEST3;
+    assert.equal(a.quant, 0);
+    assert.equal(a.investedVal, 0);
+    assert.equal(descending.realizedGain, 20);
+    assert.equal(descending.invalidHistory, false);
+});
+
+test('oversell followed by cover and repurchase resets the cost basis', () => {
+    const l = account(
+        row({Data:'01/01/2026',Movimentação:'Venda',Quantidade:15,'Valor da Operação':150}),
+        row({Data:'02/01/2026',Quantidade:15,'Valor da Operação':150}),
+        row({Data:'03/01/2026',Quantidade:10,'Valor da Operação':100})
+    );
+    const a = l.categories.Ações.ativos.TEST3;
+    assert.equal(a.quant, 10);
+    assert.equal(a.investedVal, 100);
+    assert.equal(a.avgPrice, 10);
+    assert.equal(a.costKnown, true);
+    assert.equal(l.invalidHistory, true);
+});
+
+test('oversell exactly covered leaves no phantom position or cost', () => {
+    const l = account(
+        row({Data:'01/01/2026',Movimentação:'Venda',Quantidade:10,'Valor da Operação':100}),
+        row({Data:'02/01/2026',Quantidade:10,'Valor da Operação':100})
+    );
+    const a = l.categories.Ações.ativos.TEST3;
+    assert.equal(a.quant, 0);
+    assert.equal(a.investedVal, 0);
+    assert.equal(a.totalVal, 0);
+    assert.equal(l.totalCost, 0);
+});
+
+test('income after full liquidation does not poison cumulative Dietz return', () => {
+    const yields = [{ticker:'TEST3',sortDate:'20260215',monthKey:'202602',valTotal:5}];
+    const returns = P.monthlyReturns(
+        [tx('20260101',10,100),tx('20260130',-10,-100)],
+        {TEST3:{'2026-01':10}}, yields, new Date(2026,2,31)
+    );
+    assert.equal(returns['2026-01'], 5);
+    assert.equal(returns['2026-02'], 0);
+    assert.equal(returns['2026-03'], 0);
+});
+
+test('orphan income is flagged and excluded from Dietz return', () => {
+    const l = account(row({Data:'15/01/2026',Movimentação:'Rendimento',Quantidade:10,'Valor da Operação':5}));
+    assert.equal(l.invalidHistory, true);
+    assert.ok(l.warnings.some(w => w.includes('provento sem compra anterior')));
+    const returns = P.monthlyReturns(
+        [tx('20260201',10,100)], {TEST3:{'2026-02':10}},
+        [{ticker:'TEST3',sortDate:'20260115',monthKey:'202601',valTotal:5}],
+        new Date(2026,1,28)
+    );
+    assert.equal(returns['2026-02'], 0);
+});
