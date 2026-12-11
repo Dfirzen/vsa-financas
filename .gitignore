@@ -12,6 +12,10 @@ dist-electron/
 dist/
 build/
 *.exe
+*.AppImage
+*.deb
+*.blockmap
+latest*.yml
 *.zip
 *.7z
 *.asar
@@ -72,3 +76,8 @@ dist-*/
 credentials*.json
 secrets*.json
 .npmrc
+
+# Artefatos de release gerados localmente
+sbom.cdx.json
+SHA256SUMS.txt
+*.asc
