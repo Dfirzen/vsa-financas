@@ -47,5 +47,5 @@ aiService.analyzePortfolio = async (data) => {
     if(app.__analysisFailure)return {error:'Falha temporária de teste. Tente novamente.'};
     return {analysis:'**Análise de teste**<img src="x" onerror="window.injected=true">'};
 };
-aiService.chat = async (id) => ({response:'**Resposta de teste**<img src="x" onerror="window.injected=true"><script>window.injected=true</script> Histórico: ' + (aiService.restoredMessages[id]?.length || 0)});
+aiService.chat = async (id) => ({response:'**Resposta de teste**<img src="x" onerror="window.injected=true"><script>window.injected=true</script> Histórico: ' + (aiService.restoredMessages.get(id)?.length || 0)});
 require('../../main');
