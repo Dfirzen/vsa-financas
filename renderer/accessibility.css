@@ -1,0 +1,125 @@
+/* Accessibility layer (Fase 2, frente A): visible focus, reduced motion,
+   forced colors and non-visual helpers. Loaded after responsive.css so it
+   wins over component rules that remove outlines. */
+
+/* Visible keyboard focus everywhere. Mouse focus stays clean via
+   :focus-visible; programmatic focus on dialog containers is not ringed. */
+:focus-visible {
+    outline: 3px solid var(--accent-color);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+body.light-mode :focus-visible { outline-color: #1D4ED8; }
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid var(--accent-color);
+    outline-offset: 1px;
+}
+[role="dialog"]:focus, .modal-content:focus, .raiox-modal:focus, main:focus {
+    outline: none;
+}
+
+/* Skip link: first Tab stop, jumps past the sidebar to the content. */
+.skip-link {
+    position: fixed;
+    top: -60px;
+    left: 16px;
+    z-index: 3000;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--primary-color);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    transition: top 0.2s ease;
+}
+.skip-link:focus-visible { top: 12px; color: #fff; }
+
+/* The closed chat drawer must leave the tab order and the accessibility
+   tree (a11y-ui.js also applies inert/aria-hidden). Visibility flips after
+   the slide-out so the closing animation still plays. */
+.chat-drawer { visibility: hidden; transition: right 0.35s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0.35s; }
+.chat-drawer.open { visibility: visible; transition: right 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+
+/* Ticker "links" are real buttons now; keep the old inline look. */
+button.raiox-ticker-link, button.construction-ticker {
+    background: none;
+    border: none;
+    border-bottom: 1px dashed transparent;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+}
+button.construction-ticker { color: var(--text-primary); font-weight: 700; }
+button.raiox-ticker-link:hover, button.construction-ticker:hover { color: var(--accent-color); }
+
+/* Sidebar profile is a real button; keep the widget layout. */
+button.user-profile-widget {
+    width: 100%;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* Raio-X close dot is a real button. */
+button.raiox-dot { border: none; padding: 0; cursor: pointer; }
+
+/* Minimum target size for small icon controls (WCAG 2.5.8 AA is 24px).
+   Traffic-light dots keep their 12px look; an invisible halo expands the
+   hit area to 24px without moving the titlebar layout. */
+.modal-dot, button.raiox-dot { position: relative; }
+.modal-dot::after, button.raiox-dot::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+}
+.chat-conv-delete-btn, .config-override-del-btn, .action-icon-btn {
+    min-width: 32px;
+    min-height: 32px;
+}
+
+/* Decorative background never intercepts or announces. */
+.mesh-bg { pointer-events: none; }
+
+/* Reduced motion: no slide/scale/float animations, no smooth scrolling.
+   JS animations (GSAP) check the same preference via VsaA11y. */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    .chat-drawer { transition: none; }
+    .orb { animation: none; }
+}
+html.reduced-motion *, html.reduced-motion *::before, html.reduced-motion *::after {
+    scroll-behavior: auto !important;
+}
+
+/* Windows forced-colors / high contrast: keep focus and boundaries. */
+@media (forced-colors: active) {
+    :focus-visible { outline: 3px solid Highlight; }
+    .modal-content, .raiox-modal, .chat-drawer, .card, .exec-kpi-card {
+        border: 1px solid CanvasText;
+    }
+    .sidebar-item.active, .nav-item.active, .fii-tab-btn.active,
+    .config-tab-btn.active, [aria-pressed="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+
+/* File import: the visible button is the control; the native input is
+   visually hidden (not an invisible overlay covering button + select)
+   and is triggered by the button click handler in script.js. */
+.upload-wrapper input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
