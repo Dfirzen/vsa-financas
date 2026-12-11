@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
 const git=(...args)=>execFileSync('git',['-c',`safe.directory=${root.replaceAll('\\','/')}`,...args],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024});
-const privatePath=p=>/(^|\/)(\.env(?:\..*)?|\.npmrc|data|test-results|node_modules|dist[^/]*)(\/|$)|\.(xlsx?|csv|pem|key|pfx|p12|exe|asar|log)$|(^|\/)(credentials|secrets).*\.json$/i.test(p);
+const privatePath=p=>/(^|\/)(\.env(?:\..*)?|\.npmrc|data|test-results|node_modules|dist[^/]*)(\/|$)|\.(xlsx?|csv|pem|key|pfx|p12|exe|asar|log|AppImage|deb|blockmap)$|(^|\/)latest[^/]*\.yml$|(^|\/)(credentials|secrets).*\.json$/i.test(p);
 const textFile=p=>/\.(?:js|cjs|mjs|json|html|css|md|ya?ml|toml|txt|py|ps1|sh)$|(^|\/)\.gitignore$/.test(p);
 const patterns=[
     ['token com prefixo conhecido',/\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/],
