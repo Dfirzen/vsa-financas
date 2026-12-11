@@ -4,7 +4,7 @@
 
 O aplicativo inicia o Electron e carrega `renderer/index.html` por arquivo local. Não inicia servidor HTTP, Flask ou Express e não exige hospedagem. O XLSX é lido localmente. Há conexões de saída para cotações, índices, calendário de proventos, IA solicitada pelo usuário e, na versão instalada, atualização pelo GitHub. Portanto, leitura e registros são locais; os serviços externos dependem de internet.
 
-Configurações e chaves do aplicativo ficam no perfil do Electron, fora do repositório. As chaves de IA e Brapi são protegidas por `safeStorage` do Windows e mascaradas na interface. Os arquivos locais antigos `.env` e `data/` também permanecem ignorados: não foram apagados nem copiados para o instalador.
+Configurações e chaves do aplicativo ficam no perfil do Electron, fora do repositório (`%APPDATA%\investai-desktop` no Windows, `~/.config/investai-desktop` no Linux). As chaves de IA e Brapi são protegidas por `safeStorage` (DPAPI no Windows; GNOME Keyring/KWallet no Linux) e mascaradas na interface. Sem chaveiro Linux real — incluindo o backend `basic_text` — a chave não é persistida: vale só na sessão, com aviso nas configurações. Texto cifrado de outro sistema é preservado e não bloqueia a abertura. Os arquivos locais antigos `.env` e `data/` também permanecem ignorados: não foram apagados nem copiados para o instalador.
 
 A checagem local pesquisou padrões conhecidos de tokens e chaves privadas, atribuições de credenciais, arquivos candidatos ao Git, o index e os 10 commits acessíveis. Não houve ocorrências. Isso é uma checagem por padrões, não uma garantia de detecção de qualquer segredo possível. Nada foi enviado ao GitHub nesta revisão.
 
@@ -15,7 +15,12 @@ Comandos disponíveis:
 - `npm test`: cálculos, metas, contexto da IA, persistência e serviços de mercado.
 - `npm run test:electron`: importação, IPC, sandbox, credenciais protegidas, metas e análise/chat.
 - `npm run test:flows`: navegação, cadastros manuais, atualização de renda fixa e controle manual de IR.
-- `npm run test:responsive`: layout em 1400, 1280, 1024 e 800 pixels.
+- `npm run test:responsive`: 14 telas em 8 viewports, incluindo 1024×700 e equivalentes a zoom/escala.
+- `npm run test:a11y`: foco preso/Escape/retorno, chat fechado fora do Tab, labels, contraste e movimento reduzido no Electron.
+- `npm run test:window`: controles/moldura da janela na plataforma atual.
+- `npm run test:fii-categories` e `npm run test:etfs`: classificação e segmentos.
+- No Linux sem display, prefixe os testes Electron com `xvfb-run -a`.
+- `npm run build:win` / `npm run build:linux`: instalador Windows ou AppImage Linux, sem publicar.
 
 ## Correções desta revisão
 
@@ -35,7 +40,7 @@ Os registros existentes foram preservados. A tela agora mostra vendas, custos, r
 
 ## Limites da validação
 
-Os testes de interface usam extratos e credenciais sintéticos, sem consumir a API pessoal nem alterar o perfil real. A revisão cobre os fluxos descritos e não constitui prova de ausência de qualquer bug. `npm audit` não apresentou vulnerabilidades conhecidas após a remoção da dependência sem uso.
+Os testes de interface usam extratos e credenciais sintéticos, sem consumir a API pessoal nem alterar o perfil real. A revisão cobre os fluxos descritos e não constitui prova de ausência de qualquer bug. Na Fase 2, `npm audit` local ficou inconclusivo neste ambiente por bloqueio do endpoint (403); o gate de auditoria roda no CI e não se afirma ausência de vulnerabilidades a partir da execução local.
 
 A rentabilidade continua sendo uma aproximação mensal, sujeita à completude do extrato e dos preços. Eventos corporativos não reconhecidos exigem conciliação. Renda fixa manual usa o valor informado, sem precificação automática. Ativos manuais não entram na série histórica B3 nem no retrato da IA.
 
@@ -43,4 +48,45 @@ O backup do código no GitHub não inclui seus extratos, configurações, metas,
 
 ## Empacotamento desta revisão
 
-O aplicativo empacotado em `dist-review/win-unpacked/` foi conferido contra as fontes e não contém planilhas, perfil pessoal ou arquivos da interface antiga. A geração do instalador NSIS falhou duas vezes ao executar o auxiliar de desinstalação (`spawn UNKNOWN`). Portanto, não considerar um instalador desta execução como validado. O código pode ser executado por `npm start` ou pelo `VSA.exe` dentro de `win-unpacked`, mantendo a pasta inteira.
+Registro histórico: em uma revisão anterior, o aplicativo empacotado em `dist-review/win-unpacked/` foi conferido contra as fontes e a geração do instalador NSIS falhou duas vezes ao executar o auxiliar de desinstalação (`spawn UNKNOWN`) naquele ambiente. Isso não valida nem invalida builds posteriores; cada release deve ser conferida pelos artefatos gerados no CI e, quando possível, em Windows e Bazzite reais.
+
+## Regra de testes e cobertura (Fase 0)
+
+Toda implementação nova ou correção deve vir acompanhada de teste
+automatizado correspondente, e a suíte relevante deve passar antes de
+concluir. A regra completa está em `.agents/rules/testing.md`. Testes usam
+somente dados sintéticos; a fixture no formato da B3 fica em
+`tests/fixtures/b3-synthetic.cjs`.
+
+| Função/módulo | Teste automatizado |
+|---|---|
+| `portfolio-core` (importação, custo médio, Dietz) | `tests/portfolio.test.cjs`, `tests/b3-fixture.test.cjs` |
+| `income-core` (proventos 12M, DY, Número Mágico, fluxos, patrimônio histórico) | `tests/income-core.test.cjs` |
+| `asset-classifier` / `fii-segments` | `tests/asset-classifier.test.cjs`, `tests/fii-segments.test.cjs`, `test:fii-categories`, `test:etfs` |
+| `goals-core` / `health-core` / `analysis-core` | `tests/goals.test.cjs`, `tests/health.test.cjs`, `tests/analysis.test.cjs` |
+| `market-data-service` / `market-series` | `tests/market-data.test.cjs`, `tests/services.test.cjs` |
+| `conversations-service` / `strategy-service` / `dividends-service` / `config-service` (validação) / `json-store` | `tests/services.test.cjs`, `tests/persistence.test.cjs` |
+| `ai-service` (análise sem rede, não configurado) / `analysis-prompt` | `tests/analysis.test.cjs`, `tests/services.test.cjs` |
+| Interface Electron (fluxos, responsivo, FIIs, ETFs) | `test:flows`, `test:responsive`, `test:fii-categories`, `test:etfs` |
+| Conciliação B3, direitos de subscrição e amortização | `tests/phase1.test.cjs` |
+| `json-store` quarentena, `config-service` credenciais Linux/Windows (mocks) | `tests/phase1.test.cjs`, `test:electron` |
+| `external-links`, `extract-files`, `ipc-security`, `platform` | `tests/phase1.test.cjs`, `test:window` |
+| `ai-validation`, `ai-service` single-flight/timeout/sessões | `tests/phase1.test.cjs` |
+| `dividends-service` ticker/cache/single-flight/datas | `tests/phase1.test.cjs`, `tests/services.test.cjs` |
+| Conversas/estratégia legadas e recuperação | `tests/phase1.test.cjs`, `tests/services.test.cjs` |
+| Build Windows/Linux, CI e release (configuração estática) | `tests/phase1.test.cjs` |
+| Importação manual e controles antes mortos | `tests/phase1.test.cjs`, `test:flows`, `test:electron` |
+| `format-utils` / `navigation-core` / `a11y-core` / `a11y-ui` | `tests/a11y.test.cjs`, `test:a11y`, `test:responsive` |
+| `backup-service` (senha, integridade, rollback) | `tests/phase2.test.cjs` |
+| `position-core` (parser e conciliação de posição) | `tests/phase2.test.cjs` |
+| `fiscal-core` (validação, agrupamento, não calculado) | `tests/phase2.test.cjs`, `test:flows` |
+| `ai-models` / `http-fetch` / SDKs de IA com clientes falsos | `tests/phase2-infra.test.cjs` |
+| Dependências fixas, audit no CI, SBOM/checksums/release | `tests/phase2-infra.test.cjs`, workflows |
+
+Lacunas justificadas: DPAPI, instalador NSIS, SmartScreen e o atualizador
+Windows só são totalmente validados em Windows real ou no CI Windows;
+KWallet/GNOME Keyring, Wayland/KDE, portal de arquivos e o atualizador
+AppImage só são totalmente validados em Bazzite real. Neste ambiente Linux,
+essas fronteiras são cobertas por mocks/unit tests, Xvfb e pela configuração
+de CI. Cotações, proventos futuros e IA reais dependem de serviços externos
+e chaves pessoais, por isso são testados com fakes/cache, sem rede paga.
