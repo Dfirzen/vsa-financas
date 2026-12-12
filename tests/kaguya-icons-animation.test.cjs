@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
-const size = rel => fs.statSync(path.join(root, rel)).size;
+const size = rel => Buffer.from(fs.readFileSync(path.join(root, 'assets-src/kaguya', path.basename(rel) + '.b64'), 'utf8'), 'base64').length;
 const {SOURCES, POSTER, videoForState} = require('../renderer/kaguya-avatar.js');
 
 test('ícones: opção 4 substitui o robô no menu e opção 2 é o emblema', () => {
