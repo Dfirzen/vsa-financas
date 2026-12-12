@@ -6,11 +6,11 @@ const assert = require('node:assert/strict');
 
 (async () => {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vsa-smoke-window-'));
-    const env = {...process.env, VSA_TEST_PROFILE: profile};
+    const env = {...process.env, VSA_TEST_PROFILE: profile, ...(process.platform === 'win32' ? {VSA_TEST_SHOW_WINDOW: '1'} : {})};
     delete env.ELECTRON_RUN_AS_NODE;
     const app = await electron.launch({args: [path.resolve(__dirname, '../tests/fixtures/electron-main.cjs')], env});
     try {
-        const page = await app.firstWindow();
+        const page = await app.firstWindow(); page.setDefaultTimeout(20000);
         await page.waitForFunction(() => !!window.api && !!document.body && !!window.dashboardState);
         if (process.platform !== 'win32') {
             assert.equal(await page.evaluate(() => window.api.customWindowFrame), false);
@@ -47,16 +47,16 @@ const assert = require('node:assert/strict');
         await page.screenshot({path: path.resolve(__dirname, '../test-results/window-controls.png')});
         await page.locator('#app-window-bar [data-window-action="toggle-maximize"]').click();
         await page.waitForFunction(() => document.querySelector('#app-window-bar [data-window-action="toggle-maximize"]').getAttribute('aria-label') === 'Restaurar janela');
-        assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMaximized()), true);
+        await app.evaluate(async ({BrowserWindow}) => { const win = BrowserWindow.getAllWindows()[0]; for (let i=0;i<50 && !win.isMaximized();i++) await new Promise(r=>setTimeout(r,100)); }); assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMaximized()), true);
         await page.locator('#app-window-bar [data-window-action="toggle-maximize"]').click();
-        assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMaximized()), false);
+        await app.evaluate(async ({BrowserWindow}) => { const win = BrowserWindow.getAllWindows()[0]; for (let i=0;i<50 && win.isMaximized();i++) await new Promise(r=>setTimeout(r,100)); }); assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMaximized()), false);
         await page.locator('#btn-open-config').click();
         await page.locator('#config-modal [data-window-action="toggle-maximize"]').click();
-        assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMaximized()), true);
+        await app.evaluate(async ({BrowserWindow}) => { const win = BrowserWindow.getAllWindows()[0]; for (let i=0;i<50 && !win.isMaximized();i++) await new Promise(r=>setTimeout(r,100)); }); assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMaximized()), true);
         await page.locator('#config-modal [data-modal-close="config-modal"]').click();
         assert.equal(await page.locator('#config-modal').isVisible(), false);
         await page.locator('#app-window-bar [data-window-action="minimize"]').click();
-        assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMinimized()), true);
+        await app.evaluate(async ({BrowserWindow}) => { const win = BrowserWindow.getAllWindows()[0]; for (let i=0;i<50 && !win.isMinimized();i++) await new Promise(r=>setTimeout(r,100)); }); assert.equal(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isMinimized()), true);
         await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].restore());
         await Promise.all([
             page.waitForEvent('close'),
