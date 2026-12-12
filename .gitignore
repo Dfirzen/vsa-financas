@@ -81,3 +81,7 @@ secrets*.json
 sbom.cdx.json
 SHA256SUMS.txt
 *.asc
+
+# Assets binários da Kaguya gerados de assets-src/ por prepare:renderer
+renderer/assets/kaguya/kaguya-*.mp4
+renderer/assets/kaguya/kaguya-*.webp
