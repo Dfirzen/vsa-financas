@@ -47,6 +47,20 @@ test('layout: Windows mantém offset de 38px sem sidebar fixa nem margem', () =>
     assert.doesNotMatch(css, /margin-left/);
 });
 
+test('layout: Windows não aplica estilos inline que duplicam offset ou cobrem conteúdo', () => {
+    // Regressão do CI Windows (run 48973946739): window-controls.js
+    // forçava sidebar position:fixed (fora do fluxo, sobre o conteúdo,
+    // interceptando cliques) e topbar top:38px sobre o margin-top:38px
+    // do app shell, medindo topbarTop=76. O offset é só do CSS.
+    const js = read('renderer/window-controls.js');
+    assert.match(js, /classList\.add\('windows-custom-frame'\)/);
+    assert.match(js, /bar\.hidden = false/);
+    assert.doesNotMatch(js, /setProperty\('position', 'fixed'/);
+    assert.doesNotMatch(js, /setProperty\('top', '38px'/);
+    assert.doesNotMatch(js, /querySelector\('\.app-sidebar'\)/);
+    assert.doesNotMatch(js, /querySelector\('\.app-topbar'\)/);
+});
+
 test('layout: trocar de tela volta ao topo da área rolável', () => {
     assert.match(read('renderer/script.js'), /getElementById\('main-content'\)\?\.scrollTo\(\{top: 0\}\)/);
 });
