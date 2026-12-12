@@ -71,11 +71,18 @@ const assert = require('node:assert/strict');
             const sidebar = document.querySelector('.app-sidebar').getBoundingClientRect();
             const sidebarHeader = document.querySelector('.sidebar-header').getBoundingClientRect();
             const topbar = document.querySelector('.app-topbar').getBoundingClientRect();
-            return {windowBottom: windowBar.bottom, sidebarTop: sidebar.top, sidebarHeaderTop: sidebarHeader.top, topbarTop: topbar.top, sidebarHeaderBottom: sidebarHeader.bottom, topbarBottom: topbar.bottom, sidebarCssTop:getComputedStyle(document.querySelector('.app-sidebar')).top, sidebarPosition:getComputedStyle(document.querySelector('.app-sidebar')).position, sidebarStyle:document.querySelector('.app-sidebar').getAttribute('style'), viewport:[innerWidth,innerHeight],scrollY,appContainer:Array.from(Object.values(document.querySelector('.app-container').getBoundingClientRect())).slice(0,8), sidebarHeight:sidebar.height, bodyClass:document.body.className, matches:document.querySelector('.app-sidebar').matches('body.windows-custom-frame .app-sidebar'), rules:Array.from(document.styleSheets).flatMap(sheet=>Array.from(sheet.cssRules||[]).filter(rule=>rule.selectorText?.includes('windows-custom-frame .app-sidebar')).map(rule=>rule.cssText))};
+            const mainWrapper = document.querySelector('.app-main-wrapper').getBoundingClientRect();
+            return {windowBottom: windowBar.bottom, sidebarTop: sidebar.top, sidebarHeaderTop: sidebarHeader.top, topbarTop: topbar.top, sidebarHeaderBottom: sidebarHeader.bottom, topbarBottom: topbar.bottom, sidebarRight: sidebar.right, mainLeft: mainWrapper.left, topbarLeft: topbar.left, sidebarCssTop:getComputedStyle(document.querySelector('.app-sidebar')).top, sidebarPosition:getComputedStyle(document.querySelector('.app-sidebar')).position, sidebarStyle:document.querySelector('.app-sidebar').getAttribute('style'), viewport:[innerWidth,innerHeight],scrollY,appContainer:Array.from(Object.values(document.querySelector('.app-container').getBoundingClientRect())).slice(0,8), sidebarHeight:sidebar.height, bodyClass:document.body.className, matches:document.querySelector('.app-sidebar').matches('body.windows-custom-frame .app-sidebar'), rules:Array.from(document.styleSheets).flatMap(sheet=>Array.from(sheet.cssRules||[]).filter(rule=>rule.selectorText?.includes('windows-custom-frame .app-sidebar')).map(rule=>rule.cssText))};
         });
         assert.ok(Math.abs(alignedHeaders.sidebarTop - alignedHeaders.windowBottom) <= 1, JSON.stringify(alignedHeaders));
         assert.ok(Math.abs(alignedHeaders.topbarTop - alignedHeaders.windowBottom) <= 1, JSON.stringify(alignedHeaders));
         assert.ok(Math.abs(alignedHeaders.sidebarHeaderTop - alignedHeaders.windowBottom) <= 1, JSON.stringify(alignedHeaders));
+        // Sidebar dentro do fluxo, sem cobrir a área de conteúdo: se ela
+        // voltar a position:fixed, o conteúdo expande por baixo dela e
+        // os cliques são interceptados (timeouts do run 48973946739).
+        assert.notEqual(alignedHeaders.sidebarPosition, 'fixed', JSON.stringify(alignedHeaders));
+        assert.ok(alignedHeaders.sidebarRight <= alignedHeaders.mainLeft + 1, JSON.stringify(alignedHeaders));
+        assert.ok(alignedHeaders.sidebarRight <= alignedHeaders.topbarLeft + 1, JSON.stringify(alignedHeaders));
         // Bottoms are not an invariant: the topbar wraps to multiple rows at
         // narrow widths (168px tall at 1024px in CI) while the sidebar header
         // stays 70px. The aligned tops above are the layout contract.
