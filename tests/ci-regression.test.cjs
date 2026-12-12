@@ -27,3 +27,31 @@ test('CI Windows: teste de janela mostra a janela real e aguarda o estado', () =
     assert.match(windowCheck, /!win\.isMaximized\(\)/);
     assert.match(windowCheck, /!win\.isMinimized\(\)/);
 });
+
+test('CI diagnóstico: runner Electron preserva falha e emite anotação', async () => {
+    const {EventEmitter} = require('node:events');
+    const {Readable} = require('node:stream');
+    const runner = require('../scripts/run-electron-check.cjs');
+    assert.equal(runner.escapeAnnotation('a%b\nc'), 'a%25b%0Ac');
+    const pkg = JSON.parse(read('package.json'));
+    for (const name of ['test:flows', 'test:responsive', 'test:fii-categories', 'test:etfs', 'test:electron', 'test:window']) {
+        assert.match(pkg.scripts[name], /^node scripts\/run-electron-check\.cjs /, name);
+    }
+    let written = '';
+    const fakeSpawn = () => {
+        const child = new EventEmitter();
+        child.stdout = Readable.from(['linha ok\n']);
+        child.stderr = Readable.from(['AssertionError: boom\n']);
+        setImmediate(() => child.emit('close', 1));
+        return child;
+    };
+    const code = await runner.run('check-window-controls.cjs', {
+        spawnImpl: fakeSpawn,
+        stdout: {write: chunk => { written += chunk; }},
+        stderr: {write: chunk => { written += chunk; }}
+    });
+    assert.equal(code, 1);
+    assert.match(written, /::error title=Electron check failed \(check-window-controls\.cjs\)::/);
+    assert.match(written, /AssertionError: boom/);
+    assert.equal(await runner.run('not-allowed.cjs', {stderr: {write: () => {}}}), 2);
+});
