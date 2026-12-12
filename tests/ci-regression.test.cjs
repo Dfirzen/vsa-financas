@@ -28,6 +28,15 @@ test('CI Windows: teste de janela mostra a janela real e aguarda o estado', () =
     assert.match(windowCheck, /!win\.isMinimized\(\)/);
 });
 
+test('CI Windows: overflow-x clip preserva topbar sticky após rolar', () => {
+    const responsive = read('renderer/responsive.css');
+    // hidden on html/body creates a scroll container and breaks sticky;
+    // clip must win the cascade.
+    assert.match(responsive, /html, body \{max-width:100%;overflow-x:hidden;overflow-x:clip;\}/);
+    const windowCheck = read('scripts/check-window-controls.cjs');
+    assert.match(windowCheck, /topbar sticky top=/);
+});
+
 test('CI diagnóstico: runner Electron preserva falha e emite anotação', async () => {
     const {EventEmitter} = require('node:events');
     const {Readable} = require('node:stream');

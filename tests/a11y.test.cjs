@@ -222,7 +222,7 @@ test('focus is visible and reduced motion disables animation', () => {
 });
 
 test('responsive layer prevents page-level horizontal scroll and fluid dialogs', () => {
-    assert.match(responsiveCss, /html, body \{max-width:100%;overflow-x:hidden;\}/);
+    assert.match(responsiveCss, /html, body \{max-width:100%;overflow-x:hidden;overflow-x:clip;\}/);
     assert.match(responsiveCss, /\.modal-content \{width:min\(400px,100%\);\}/);
     assert.match(responsiveCss, /\.config-modal-content \{width:min\(580px,100%\);\}/);
     assert.match(responsiveCss, /\.chat-drawer \{width:min\(580px,100vw\)/);

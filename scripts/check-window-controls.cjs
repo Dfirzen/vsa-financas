@@ -23,6 +23,22 @@ const assert = require('node:assert/strict');
             // remains covered by the Windows branch and manual Bazzite test.
             const toggled = await page.evaluate(() => window.api.windowAction('toggle-maximize'));
             assert.equal(typeof toggled.maximized, 'boolean');
+            // The topbar is position:sticky; overflow-x:hidden on html/body
+            // silently broke that (Windows CI caught it after scrolling).
+            // Keep runtime coverage here so Linux catches a regression too.
+            const stickyTop = await page.evaluate(() => {
+                const spacer = document.createElement('div');
+                spacer.style.height = '1800px';
+                document.querySelector('.app-main-wrapper').appendChild(spacer);
+                window.scrollTo(0, 900);
+                return new Promise(resolve => requestAnimationFrame(() => {
+                    const top = document.querySelector('.app-topbar').getBoundingClientRect().top;
+                    spacer.remove();
+                    window.scrollTo(0, 0);
+                    resolve(top);
+                }));
+            });
+            assert.ok(Math.abs(stickyTop) <= 1, `topbar sticky top=${stickyTop}`);
             console.log('Controles da janela OK no Linux: moldura nativa, barra customizada oculta e IPC de janela.');
             return;
         }
