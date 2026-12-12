@@ -144,15 +144,22 @@ function registerIpcHandlers() {
             if (safeCfg[field]) safeCfg[`${field}_masked`] = '••••' + safeCfg[field].slice(-4);
             safeCfg[field] = '';
         }
+        // Estado mascarado de cada provedor, sem expor chave alguma.
+        safeCfg.ai_api_keys_masked = {};
+        for (const [provider, key] of Object.entries(cfg.ai_api_keys || {})) {
+            if (key) safeCfg.ai_api_keys_masked[provider] = '••••' + key.slice(-4);
+        }
+        delete safeCfg.ai_api_keys;
         return safeCfg;
     });
 
     handle('save-config', async (_event, data) => {
         if (!data || typeof data !== 'object') throw new Error('Configuração inválida.');
-        // If API key came empty, keep the previous one
+        // Chave vazia mantém a já salva DO PROVEDOR SELECIONADO;
+        // as chaves dos outros provedores nunca são tocadas aqui.
         const currentCfg = configService.getConfig();
-        if (!data.ai_api_key && currentCfg.ai_api_key) {
-            data.ai_api_key = currentCfg.ai_api_key;
+        if (!data.ai_api_key && currentCfg.ai_api_keys?.[data.ai_provider || currentCfg.ai_provider]) {
+            data.ai_api_key = currentCfg.ai_api_keys[data.ai_provider || currentCfg.ai_provider];
         }
         if (!data.brapi_token && currentCfg.brapi_token) data.brapi_token = currentCfg.brapi_token;
         data.is_configured = true;

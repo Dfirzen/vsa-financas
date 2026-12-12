@@ -233,6 +233,16 @@
                                 <span class="provider-name">Claude</span>
                                 <span class="provider-model">claude-3-5-sonnet-latest</span>
                             </button>
+                            <button type="button" class="provider-btn" data-provider="nvidia" aria-pressed="false">
+                                <span class="provider-icon">🟩</span>
+                                <span class="provider-name">Nvidia</span>
+                                <span class="provider-model">nvidia/nemotron-3-super-120b-a12b</span>
+                            </button>
+                            <button type="button" class="provider-btn" data-provider="meta" aria-pressed="false">
+                                <span class="provider-icon">♾️</span>
+                                <span class="provider-name">Meta</span>
+                                <span class="provider-model">muse-spark-1.3</span>
+                            </button>
                         </div>
                         <input type="hidden" id="config-ai-provider" value="gemini">
                     </div>
@@ -252,7 +262,7 @@
                     <div class="config-section">
                         <label class="config-section-label" id="config-ai-model-label" for="config-ai-model">MODELO DE IA</label>
                         <input type="text" id="config-ai-model" class="modal-input" placeholder="Padrão do provedor" maxlength="128" autocomplete="off" spellcheck="false" aria-describedby="config-ai-model-hint">
-                        <span class="form-hint" id="config-ai-model-hint">Deixe vazio para usar o modelo padrão. Se o provedor aposentar o modelo, informe aqui o identificador atual sem precisar atualizar o VS&A. Cada provedor guarda o seu modelo.</span>
+                        <span class="form-hint" id="config-ai-model-hint">Deixe vazio para usar o modelo padrão. Se o provedor aposentar o modelo, informe aqui o identificador atual sem precisar atualizar o VS&A. Cada provedor guarda o seu modelo e a sua própria chave.</span>
                     </div>
 
                     <!-- brapi.dev Token -->
@@ -2010,7 +2020,7 @@
     </div>
 
     <!-- === CHAT SIDEBAR LATERAL (persistente em todas as telas) === -->
-    <button type="button" class="chat-fab" id="btn-toggle-chat" title="Abrir chat com IA" aria-label="Abrir chat com a Kaguya" aria-haspopup="dialog" aria-controls="chat-drawer" aria-expanded="false">
+    <button type="button" class="chat-fab" id="btn-toggle-chat" data-kaguya-state="idle" title="Abrir chat com IA" aria-label="Abrir chat com a Kaguya" aria-haspopup="dialog" aria-controls="chat-drawer" aria-expanded="false">
         <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-fab-avatar-img" alt="" aria-hidden="true" />
     </button>
 
@@ -2031,11 +2041,11 @@
         <div class="chat-main-area">
             <div class="chat-drawer-header">
                 <div class="chat-drawer-title">
-                    <span class="chat-drawer-avatar">
-                        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-drawer-avatar-img" alt="Kaguya" />
+                    <span class="chat-drawer-avatar" id="chat-drawer-avatar" data-kaguya-state="idle" aria-hidden="true">
+                        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-drawer-avatar-img" alt="" aria-hidden="true" />
                     </span>
                     <div>
-                        <div class="chat-drawer-name" id="chat-drawer-title"><strong>Kaguya</strong> — Assistente IA</div>
+                        <div class="chat-drawer-name" id="chat-drawer-title"><strong>Kaguya</strong> — Princesa da Lua</div>
                         <div class="chat-drawer-status" id="chat-online-status" role="status">● Pronto para conversar</div>
                     </div>
                 </div>
@@ -2049,7 +2059,7 @@
                         <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="ai-msg-avatar-img" alt="Kaguya" />
                     </div>
                     <div class="ai-msg-bubble">
-                        Olá! Sou a <strong>Kaguya</strong>, sua assistente financeira no VS&amp;A. ✨<br><br>
+                        Olá, Diego! Sou a <strong>Kaguya</strong>, sua parceira aqui no VS&amp;A. 🌙<br><br>
                         Importe seus dados B3 e me pergunte qualquer coisa sobre seus investimentos, metas e estratégias!
                     </div>
                 </div>
@@ -2059,7 +2069,7 @@
                     <span class="ai-typing-dot"></span>
                     <span class="ai-typing-dot"></span>
                     <span class="ai-typing-dot"></span>
-                    <span class="ai-typing-text">Assistente está pensando...</span>
+                    <span class="ai-typing-text">Kaguya está pensando...</span>
                 </div>
                 <div class="ai-chat-input-row">
                     <label class="sr-only" for="ai-chat-input">Mensagem para a Kaguya</label><input type="text" id="ai-chat-input" class="ai-chat-input" placeholder="Pergunte sobre seus investimentos..." autocomplete="off">

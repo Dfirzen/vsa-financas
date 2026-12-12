@@ -7,6 +7,8 @@ const ALLOWED_EXTERNAL_URLS = new Set([
     'https://aistudio.google.com/apikey',
     'https://platform.openai.com/api-keys',
     'https://console.anthropic.com/settings/keys',
+    'https://build.nvidia.com/settings/api-key',
+    'https://dev.meta.ai/docs/quickstart',
     'https://brapi.dev/',
     'https://brapi.dev/faq/quais-as-limitacoes'
 ]);

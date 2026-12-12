@@ -56,10 +56,9 @@
    Rules key off the content container, not the window, because the
    sidebar consumes a fixed slice. No page-level horizontal scroll:
    wide tables scroll inside their own labelled region instead. */
-/* overflow-x:clip (not hidden): hidden turns html/body into a scroll
-   container and silently breaks position:sticky on .app-topbar, which the
-   Windows custom-frame check caught after scrolling. clip still prevents
-   horizontal page scroll without creating that container. */
+/* App shell: html/body nunca rolam (overflow:hidden em styles.css);
+   só .main-content rola na vertical. overflow-x:clip evita rolagem
+   horizontal da página sem criar contêiner de rolagem extra. */
 html, body {max-width:100%;overflow-x:hidden;overflow-x:clip;}
 img, canvas, svg {max-width:100%;}
 .screen, .card, .exec-chart-card, .multi-asset-card {min-width:0;}

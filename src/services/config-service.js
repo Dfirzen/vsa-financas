@@ -3,7 +3,15 @@ const path = require('path');
 const {writeJson, readJson, isPlainObject} = require('./json-store');
 const {AI_PROVIDERS, DEFAULT_AI_MODELS, normalizeAiModels, validateAiModels} = require('./ai-models');
 
-const SECRET_FIELDS = ['ai_api_key', 'brapi_token'];
+// Uma chave por provedor de IA: trocar de provedor não apaga nem
+// mistura chaves. Cada campo é cifrado separadamente pelo mesmo
+// cofre do sistema (DPAPI/KWallet/GNOME Keyring) e nunca vai ao backup.
+const AI_KEY_FIELDS = AI_PROVIDERS.map(provider => `ai_api_key_${provider}`);
+const SECRET_FIELDS = [...AI_KEY_FIELDS, 'brapi_token'];
+
+function emptyAiKeys() {
+    return Object.fromEntries(AI_PROVIDERS.map(provider => [provider, '']));
+}
 
 function storageBackend(safeStorage) {
     try { return safeStorage?.getSelectedStorageBackend?.() || null; } catch (_) { return null; }
@@ -26,7 +34,7 @@ class ConfigService {
         this._sessionOnlyFields = new Set();
         this._unavailableEncryptedFields = new Set();
         this._recoveryWarning = null;
-        this.defaultConfig = {is_configured: false, user_name: '', excel_folder_path: '', ai_provider: 'openai', ai_api_key: '', ai_models: {...DEFAULT_AI_MODELS}, brapi_token: '', asset_class_overrides: {}};
+        this.defaultConfig = {is_configured: false, user_name: '', excel_folder_path: '', ai_provider: 'openai', ai_api_key: '', ai_api_keys: emptyAiKeys(), ai_models: {...DEFAULT_AI_MODELS}, brapi_token: '', asset_class_overrides: {}};
     }
 
     _safeStorage() {
@@ -71,6 +79,20 @@ class ConfigService {
         const safeStorage = this._safeStorage();
         const available = encryptionAvailable(safeStorage);
         let mustRewrite = result.recovered || !!stored.excel_path;
+        // Migração: a chave única legada (ai_api_key) pertencia ao
+        // provedor então selecionado; ela vira a chave daquele provedor.
+        const legacyProvider = AI_PROVIDERS.includes(stored.ai_provider) ? stored.ai_provider : 'openai';
+        if (stored.ai_api_key_encrypted && !stored[`ai_api_key_${legacyProvider}_encrypted`]) {
+            stored[`ai_api_key_${legacyProvider}_encrypted`] = stored.ai_api_key_encrypted;
+            mustRewrite = true;
+        }
+        if (typeof stored.ai_api_key === 'string' && stored.ai_api_key && !stored[`ai_api_key_${legacyProvider}`]) {
+            stored[`ai_api_key_${legacyProvider}`] = stored.ai_api_key;
+            mustRewrite = true;
+        }
+        delete stored.ai_api_key;
+        delete stored.ai_api_key_encrypted;
+        delete parsed.ai_api_keys;
         for (const field of SECRET_FIELDS) {
             const encrypted = stored[`${field}_encrypted`];
             const plaintext = typeof stored[field] === 'string' ? stored[field] : '';
@@ -97,6 +119,14 @@ class ConfigService {
                 if (!available) this._sessionOnlyFields.add(field);
             }
         }
+        parsed.ai_api_keys = emptyAiKeys();
+        for (const provider of AI_PROVIDERS) {
+            parsed.ai_api_keys[provider] = parsed[`ai_api_key_${provider}`] || '';
+            delete parsed[`ai_api_key_${provider}`];
+        }
+        // Compatibilidade: ai_api_key sempre é a chave do provedor ativo.
+        parsed.ai_api_key = AI_PROVIDERS.includes(parsed.ai_provider)
+            ? parsed.ai_api_keys[parsed.ai_provider] : '';
         this.config = parsed;
         if (mustRewrite) this._persist(parsed);
     }
@@ -105,6 +135,12 @@ class ConfigService {
         const safeStorage = this._safeStorage();
         const available = encryptionAvailable(safeStorage);
         const stored = {...config};
+        const keys = isPlainObject(config.ai_api_keys) ? config.ai_api_keys : {};
+        for (const provider of AI_PROVIDERS) {
+            stored[`ai_api_key_${provider}`] = typeof keys[provider] === 'string' ? keys[provider] : '';
+        }
+        delete stored.ai_api_keys;
+        delete stored.ai_api_key;
         for (const field of SECRET_FIELDS) {
             const value = stored[field];
             delete stored[field];
@@ -151,6 +187,20 @@ class ConfigService {
         for (const field of Object.keys(this.defaultConfig)) if (data[field] !== undefined) next[field] = data[field];
         if (!AI_PROVIDERS.includes(next.ai_provider)) throw new Error('Provedor de IA inválido.');
         next.ai_models = validateAiModels(next.ai_models);
+        // Chaves por provedor: mescla parcial sobre as atuais; a chave
+        // única (ai_api_key) é aceita como a do provedor selecionado.
+        const mergedKeys = {...emptyAiKeys(), ...(isPlainObject(this.config.ai_api_keys) ? this.config.ai_api_keys : {})};
+        if (data.ai_api_keys !== undefined) {
+            if (!isPlainObject(data.ai_api_keys)) throw new Error('Configuração inválida: ai_api_keys');
+            for (const [provider, key] of Object.entries(data.ai_api_keys)) {
+                if (!AI_PROVIDERS.includes(provider)) throw new Error(`Configuração inválida: provedor de IA desconhecido (${provider})`);
+                if (typeof key !== 'string' || key.length > 4096) throw new Error(`Configuração inválida: ai_api_keys.${provider}`);
+                mergedKeys[provider] = key;
+            }
+        }
+        if (typeof data.ai_api_key === 'string' && data.ai_api_key) mergedKeys[next.ai_provider] = data.ai_api_key;
+        next.ai_api_keys = mergedKeys;
+        next.ai_api_key = mergedKeys[next.ai_provider];
         if (typeof next.is_configured !== 'boolean') throw new Error('Configuração inválida: is_configured');
         for (const field of ['user_name', 'excel_folder_path', 'ai_api_key', 'brapi_token']) {
             if (typeof next[field] !== 'string' || next[field].length > 4096) throw new Error(`Configuração inválida: ${field}`);
@@ -163,4 +213,4 @@ class ConfigService {
     }
 }
 const configService = new ConfigService();
-module.exports = {configService, ConfigService, encryptionAvailable, SECRET_FIELDS};
+module.exports = {configService, ConfigService, encryptionAvailable, SECRET_FIELDS, AI_KEY_FIELDS};

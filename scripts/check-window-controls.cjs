@@ -23,28 +23,48 @@ const assert = require('node:assert/strict');
             // remains covered by the Windows branch and manual Bazzite test.
             const toggled = await page.evaluate(() => window.api.windowAction('toggle-maximize'));
             assert.equal(typeof toggled.maximized, 'boolean');
-            // The topbar is position:sticky; overflow-x:hidden on html/body
-            // silently broke that (Windows CI caught it after scrolling).
-            // Keep runtime coverage here so Linux catches a regression too.
-            const stickyTop = await page.evaluate(() => {
+            // App shell: a janela nunca rola; só .main-content rola.
+            // Sidebar e topbar ficam fora da área rolável e não se movem.
+            const shell = await page.evaluate(async () => {
+                const main = document.querySelector('.main-content');
                 const spacer = document.createElement('div');
-                spacer.style.height = '1800px';
-                document.querySelector('.app-main-wrapper').appendChild(spacer);
+                spacer.style.height = '2400px';
+                main.appendChild(spacer);
+                const before = {
+                    sidebarTop: document.querySelector('.app-sidebar').getBoundingClientRect().top,
+                    topbarTop: document.querySelector('.app-topbar').getBoundingClientRect().top,
+                    footerBottom: document.querySelector('.sidebar-footer').getBoundingClientRect().bottom
+                };
+                main.scrollTop = 900;
                 window.scrollTo(0, 900);
-                return new Promise(resolve => requestAnimationFrame(() => {
-                    const top = document.querySelector('.app-topbar').getBoundingClientRect().top;
-                    spacer.remove();
-                    window.scrollTo(0, 0);
-                    resolve(top);
-                }));
+                await new Promise(r => requestAnimationFrame(r));
+                const after = {
+                    sidebarTop: document.querySelector('.app-sidebar').getBoundingClientRect().top,
+                    topbarTop: document.querySelector('.app-topbar').getBoundingClientRect().top,
+                    footerBottom: document.querySelector('.sidebar-footer').getBoundingClientRect().bottom,
+                    mainScrollTop: main.scrollTop,
+                    windowScrollY: window.scrollY,
+                    bodyOverflow: getComputedStyle(document.body).overflowY,
+                    mainOverflow: getComputedStyle(main).overflowY,
+                    menuOverflow: getComputedStyle(document.querySelector('.sidebar-menu')).overflowY
+                };
+                spacer.remove();
+                main.scrollTop = 0;
+                return {before, after};
             });
-            assert.ok(Math.abs(stickyTop) <= 1, `topbar sticky top=${stickyTop}`);
+            assert.ok(shell.after.mainScrollTop > 0, JSON.stringify(shell));
+            assert.equal(shell.after.windowScrollY, 0, JSON.stringify(shell));
+            assert.equal(shell.after.sidebarTop, shell.before.sidebarTop, JSON.stringify(shell));
+            assert.equal(shell.after.topbarTop, shell.before.topbarTop, JSON.stringify(shell));
+            assert.equal(shell.after.footerBottom, shell.before.footerBottom, JSON.stringify(shell));
+            assert.equal(shell.after.mainOverflow, 'auto', JSON.stringify(shell));
+            assert.equal(shell.after.menuOverflow, 'auto', JSON.stringify(shell));
             console.log('Controles da janela OK no Linux: moldura nativa, barra customizada oculta e IPC de janela.');
             return;
         }
         await page.waitForSelector('#app-window-bar:not([hidden])');
         assert.equal(await page.locator('#app-window-bar').isVisible(), true);
-        await page.evaluate(() => { const spacer=document.createElement('div');spacer.style.height='1800px';document.querySelector('.app-main-wrapper').appendChild(spacer);window.scrollTo(0,900); });
+        await page.evaluate(() => { const spacer=document.createElement('div');spacer.style.height='2400px';document.querySelector('.main-content').appendChild(spacer);document.querySelector('.main-content').scrollTop=900;window.scrollTo(0,900); });
         assert.equal(Math.round(await page.locator('#app-window-bar').evaluate(el=>el.getBoundingClientRect().top)),0);
         const alignedHeaders = await page.evaluate(() => {
             const windowBar = document.querySelector('#app-window-bar').getBoundingClientRect();
@@ -60,7 +80,7 @@ const assert = require('node:assert/strict');
         // narrow widths (168px tall at 1024px in CI) while the sidebar header
         // stays 70px. The aligned tops above are the layout contract.
         assert.ok(alignedHeaders.topbarBottom > alignedHeaders.topbarTop, JSON.stringify(alignedHeaders));
-        await page.evaluate(()=>window.scrollTo(0,0));
+        await page.evaluate(()=>{document.querySelector('.main-content').scrollTop=0;window.scrollTo(0,0);});
         await page.setViewportSize({width: 1280, height: 800});
         fs.mkdirSync(path.resolve(__dirname, '../test-results'), {recursive: true});
         await page.screenshot({path: path.resolve(__dirname, '../test-results/window-controls.png')});

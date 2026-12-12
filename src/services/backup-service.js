@@ -49,7 +49,10 @@ const MAX_PASSWORD_LENGTH = 1024;
 // hardware comum; os parâmetros vão no envelope para evolução futura.
 const SCRYPT_PARAMS = Object.freeze({N: 65536, r: 8, p: 1, keyLength: 32});
 const PROFILE_FILES = Object.freeze(['config.json', 'metas.json', 'conversations.json', 'strategy.json']);
-const SECRET_FIELDS = Object.freeze(['ai_api_key', 'brapi_token', 'ai_api_key_encrypted', 'brapi_token_encrypted']);
+// Qualquer campo de credencial: chave única legada, uma chave por
+// provedor (ai_api_key_<provedor>), token Brapi e variantes cifradas.
+const isSecretField = key => key === 'brapi_token' || key === 'brapi_token_encrypted'
+    || key === 'ai_api_keys' || key.startsWith('ai_api_key');
 const RENDERER_KEYS = Object.freeze([
     'theme', 'assetsView', 'lastSync', 'dismissed_rights_alert',
     'vsa-analysis-v1', 'vsa-health-rules-v1', 'vsa_ir_operacoes', 'vsa_multi_assets'
@@ -85,7 +88,7 @@ function stripSecrets(value) {
     if (!isPlainObject(value)) return value;
     const clean = {};
     for (const [key, entry] of Object.entries(value)) {
-        if (SECRET_FIELDS.includes(key)) continue;
+        if (isSecretField(key)) continue;
         clean[key] = stripSecrets(entry);
     }
     return clean;
@@ -370,7 +373,7 @@ function restoreProfileFiles({dataDir, payload, fsImpl = fs} = {}) {
     if (clean.files['config.json']) {
         try {
             const current = JSON.parse(fsImpl.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
-            for (const field of ['ai_api_key_encrypted', 'brapi_token_encrypted']) {
+            for (const field of Object.keys(current).filter(k => k.endsWith('_encrypted') && isSecretField(k))) {
                 if (typeof current[field] === 'string' && current[field]) {
                     clean.files['config.json'][field] = current[field];
                     credentialsPreserved = true;

@@ -1,11 +1,11 @@
 /**
  * AI Service - Port of ai_service.py
- * Integration with Google Gemini, OpenAI, and Anthropic for portfolio analysis.
+ * Integration with Google Gemini, OpenAI, Anthropic, Nvidia NIM and Meta Model API for portfolio analysis.
  */
 
 const { SYSTEM_PROMPT, analysisPrompt } = require('./analysis-prompt');
 const {validatePortfolioData, validateSessionId, withTimeout, MAX_AI_MESSAGE_LENGTH} = require('./ai-validation');
-const {resolveAiModel} = require('./ai-models');
+const {resolveAiModel, OPENAI_COMPATIBLE_PROVIDERS} = require('./ai-models');
 
 class AIService {
     constructor({timeoutMs = 60000, clientFactory = null} = {}) {
@@ -56,9 +56,12 @@ class AIService {
             } else if (provider === 'gemini') {
                 const { GoogleGenAI } = require('@google/genai');
                 this._model = new GoogleGenAI({ apiKey });
-            } else if (provider === 'openai') {
+            } else if (OPENAI_COMPATIBLE_PROVIDERS[provider]) {
+                // OpenAI, Nvidia NIM e Meta Model API falam Chat
+                // Completions; muda só a baseURL (e a chave/modelo).
                 const OpenAI = require('openai');
-                this._model = new OpenAI({ apiKey, timeout: this._timeoutMs, maxRetries: 1 });
+                const {baseURL} = OPENAI_COMPATIBLE_PROVIDERS[provider];
+                this._model = new OpenAI({ apiKey, baseURL, timeout: this._timeoutMs, maxRetries: 1 });
             } else if (provider === 'anthropic') {
                 const Anthropic = require('@anthropic-ai/sdk');
                 this._model = new Anthropic({ apiKey, timeout: this._timeoutMs, maxRetries: 1 });
@@ -179,7 +182,7 @@ class AIService {
             if (context) {
                 history.push(
                     { role: 'user', parts: [{ text: `Aqui estão os dados do meu portfólio para contexto:\n\n${context}\n\nPor favor, leve esses dados em consideração em todas as respostas.` }] },
-                    { role: 'model', parts: [{ text: 'Entendido! Analisei todos os dados do seu portfólio e conheço sua estratégia. Estou pronto para ajudar com sugestões personalizadas. 🚀' }] }
+                    { role: 'model', parts: [{ text: 'Entendido! Analisei os dados do seu portfólio e conheço sua estratégia. Estou aqui com você para ajudar com sugestões personalizadas. 🌙' }] }
                 );
             }
             history.push(...(this.restoredMessages.get(sessionId) || []).map(m => ({role: m.role === 'user' ? 'user' : 'model', parts: [{text: m.content}]})));
@@ -204,9 +207,9 @@ class AIService {
 
 
     // ==========================================
-    // OPENAI (ChatGPT)
+    // OPENAI-COMPATÍVEIS (ChatGPT, Nvidia NIM/Nemotron, Meta/Muse Spark)
     // ==========================================
-    async _openaiAnalyze(context, strategyText = '', analysisType = 'geral', signal) {
+    async _chatCompletionsAnalyze(context, strategyText = '', analysisType = 'geral', signal) {
         const prompt = analysisPrompt(context, analysisType);
         const response = await this._model.chat.completions.create({
             model: this._modelName,
@@ -215,19 +218,19 @@ class AIService {
                 { role: 'user', content: prompt }
             ],
             temperature: 0.7,
-            max_completion_tokens: 4096
+            [OPENAI_COMPATIBLE_PROVIDERS[this._provider].maxTokensField]: 4096
         }, {signal});
         return response.choices[0].message.content;
     }
 
-    async _openaiChat(sessionId, message, portfolioData = null, strategyText = '', signal) {
+    async _chatCompletionsChat(sessionId, message, portfolioData = null, strategyText = '', signal) {
         if (!this.chatSessions.has(sessionId)) {
             const context = portfolioData ? this._buildPortfolioContext(portfolioData) : '';
             const history = [{ role: 'system', content: this._buildSystemPrompt(strategyText) }];
             if (context) {
                 history.push(
                     { role: 'user', content: `Aqui estão os dados do meu portfólio para contexto:\n\n${context}\n\nPor favor, leve esses dados em consideração em todas as respostas.` },
-                    { role: 'assistant', content: 'Entendido! Analisei todos os dados do seu portfólio e conheço sua estratégia. Estou pronto para ajudar. 🚀' }
+                    { role: 'assistant', content: 'Entendido! Analisei os dados do seu portfólio e conheço sua estratégia. Estou aqui com você. 🌙' }
                 );
             }
             history.push(...(this.restoredMessages.get(sessionId) || []).map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content})));
@@ -241,7 +244,7 @@ class AIService {
             model: this._modelName,
             messages: history,
             temperature: 0.7,
-            max_completion_tokens: 4096
+            [OPENAI_COMPATIBLE_PROVIDERS[this._provider].maxTokensField]: 4096
         }, {signal});
 
         const reply = response.choices[0].message.content;
@@ -272,7 +275,7 @@ class AIService {
             if (context) {
                 history.push(
                     { role: 'user', content: `Aqui estão os dados do meu portfólio para contexto:\n\n${context}\n\nPor favor, leve esses dados em consideração em todas as respostas.` },
-                    { role: 'assistant', content: 'Entendido! Analisei todos os dados do seu portfólio e conheço sua estratégia. Estou pronto para ajudar. 🚀' }
+                    { role: 'assistant', content: 'Entendido! Analisei os dados do seu portfólio e conheço sua estratégia. Estou aqui com você. 🌙' }
                 );
             }
             history.push(...(this.restoredMessages.get(sessionId) || []).map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content})));
@@ -324,7 +327,7 @@ class AIService {
             try {
                 let text;
                 if (this._provider === 'gemini') text = await this._geminiAnalyze(context, strategyText, analysisType, signal);
-                else if (this._provider === 'openai') text = await this._openaiAnalyze(context, strategyText, analysisType, signal);
+                else if (OPENAI_COMPATIBLE_PROVIDERS[this._provider]) text = await this._chatCompletionsAnalyze(context, strategyText, analysisType, signal);
                 else if (this._provider === 'anthropic') text = await this._anthropicAnalyze(context, strategyText, analysisType, signal);
                 else return { error: `Provedor '${this._provider}' não suportado.` };
                 return { analysis: String(text || '').slice(0, 100000) };
@@ -348,7 +351,7 @@ class AIService {
             try {
                 let text;
                 if (this._provider === 'gemini') text = await this._geminiChat(sessionId, message, data, strategyText, signal);
-                else if (this._provider === 'openai') text = await this._openaiChat(sessionId, message, data, strategyText, signal);
+                else if (OPENAI_COMPATIBLE_PROVIDERS[this._provider]) text = await this._chatCompletionsChat(sessionId, message, data, strategyText, signal);
                 else if (this._provider === 'anthropic') text = await this._anthropicChat(sessionId, message, data, strategyText, signal);
                 else return { error: `Provedor '${this._provider}' não suportado.` };
                 return { response: String(text || '').slice(0, 100000) };

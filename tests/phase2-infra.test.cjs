@@ -19,7 +19,7 @@ test('ai-models: padrões, normalização de legado e resolução por provedor',
     assert.deepEqual(normalizeAiModels({openai: 'modelo-novo-1'}), {...DEFAULT_AI_MODELS, openai: 'modelo-novo-1'});
     assert.equal(normalizeAiModels({gemini: '  models/gemini-x  '}).gemini, 'models/gemini-x');
     assert.equal(normalizeAiModels({gemini: 'com espaço'}).gemini, DEFAULT_AI_MODELS.gemini);
-    assert.deepEqual(Object.keys(normalizeAiModels({desconhecido: 'x'})).sort(), ['anthropic', 'gemini', 'openai']);
+    assert.deepEqual(Object.keys(normalizeAiModels({desconhecido: 'x'})).sort(), ['anthropic', 'gemini', 'meta', 'nvidia', 'openai']);
     assert.equal(resolveAiModel('anthropic', {anthropic: 'claude-x'}), 'claude-x');
     assert.equal(resolveAiModel('anthropic', 'claude-y'), 'claude-y');
     assert.equal(resolveAiModel('anthropic', null), DEFAULT_AI_MODELS.anthropic);
@@ -43,7 +43,7 @@ test('config: legado sem ai_models usa padrões; salvar persiste por provedor e 
     assert.deepEqual(service.getConfig().ai_models, {...DEFAULT_AI_MODELS});
     service.saveConfig({ai_models: {gemini: 'gemini-novo', openai: '', anthropic: 'claude-novo'}});
     const reloaded = new ConfigService({dataDir: dir, safeStorage: unavailableStorage, platform: 'linux'});
-    assert.deepEqual(reloaded.getConfig().ai_models, {gemini: 'gemini-novo', openai: DEFAULT_AI_MODELS.openai, anthropic: 'claude-novo'});
+    assert.deepEqual(reloaded.getConfig().ai_models, {...DEFAULT_AI_MODELS, gemini: 'gemini-novo', anthropic: 'claude-novo'});
     assert.throws(() => service.saveConfig({ai_models: {openai: 'inválido!'}}), /Modelo de IA inválido/);
     fs.rmSync(dir, {recursive: true, force: true});
 });

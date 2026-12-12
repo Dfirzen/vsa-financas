@@ -31,11 +31,11 @@ async function launch() {
         const disk = fs.readFileSync(path.join(profile,'data','config.json'),'utf8');
         assert.ok(!disk.includes('test-only-secret') && !disk.includes('test-only-token'));
         if (config.credential_protection?.available) {
-            assert.ok(JSON.parse(disk).ai_api_key_encrypted);
+            assert.ok(JSON.parse(disk).ai_api_key_openai_encrypted);
         } else {
             assert.ok(config.credential_protection.warning);
-            assert.ok(config.credential_protection.sessionOnlyFields.includes('ai_api_key'));
-            assert.equal(JSON.parse(disk).ai_api_key_encrypted, undefined);
+            assert.ok(config.credential_protection.sessionOnlyFields.includes('ai_api_key_openai'));
+            assert.equal(JSON.parse(disk).ai_api_key_openai_encrypted, undefined);
         }
         await page.evaluate(async () => {
             const {meta} = await window.api.createMeta({title:'Meta teste',value_target:100});

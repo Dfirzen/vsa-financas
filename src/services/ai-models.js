@@ -10,15 +10,29 @@
  * do aplicativo. Campo vazio sempre significa "usar o padrão".
  */
 
-const AI_PROVIDERS = ['gemini', 'openai', 'anthropic'];
+const AI_PROVIDERS = ['gemini', 'openai', 'anthropic', 'nvidia', 'meta'];
 
 const DEFAULT_AI_MODELS = Object.freeze({
     gemini: 'gemini-2.0-flash',
     openai: 'gpt-4o-mini',
-    anthropic: 'claude-3-5-sonnet-latest'
+    anthropic: 'claude-3-5-sonnet-latest',
+    // Nvidia NIM (build.nvidia.com): Nemotron 3 Super, com português.
+    nvidia: 'nvidia/nemotron-3-super-120b-a12b',
+    // Meta Model API (dev.meta.ai): Muse Spark padrão da documentação.
+    meta: 'muse-spark-1.3'
 });
 
-// Identificadores de modelo dos três provedores: letras, números e
+// Provedores com API compatível com OpenAI Chat Completions.
+// Endpoints confirmados na documentação oficial de cada provedor:
+// - Nvidia: docs.api.nvidia.com/nim (POST /v1/chat/completions)
+// - Meta: dev.meta.ai/docs (base https://api.meta.ai/v1, Bearer)
+const OPENAI_COMPATIBLE_PROVIDERS = Object.freeze({
+    openai: Object.freeze({baseURL: undefined, maxTokensField: 'max_completion_tokens'}),
+    nvidia: Object.freeze({baseURL: 'https://integrate.api.nvidia.com/v1', maxTokensField: 'max_tokens'}),
+    meta: Object.freeze({baseURL: 'https://api.meta.ai/v1', maxTokensField: 'max_tokens'})
+});
+
+// Identificadores de modelo dos provedores: letras, números e
 // . _ - / : (ex.: "models/gemini-...", "claude-3-5-sonnet-20241022").
 // Sem espaços nem caracteres de controle, para nunca virar injeção em
 // URL/header nem quebrar o JSON de configuração.
@@ -30,7 +44,7 @@ function isValidAiModel(value) {
 
 /**
  * Normaliza um valor qualquer (config legada, ausente ou parcial) para
- * um objeto completo {gemini, openai, anthropic}. Valores vazios ou
+ * um objeto completo com todos os provedores. Valores vazios ou
  * inválidos caem para o padrão do provedor; provedores desconhecidos
  * são descartados.
  */
@@ -76,4 +90,4 @@ function resolveAiModel(provider, models) {
     return normalizeAiModels(models)[provider];
 }
 
-module.exports = {AI_PROVIDERS, DEFAULT_AI_MODELS, AI_MODEL_PATTERN, isValidAiModel, normalizeAiModels, validateAiModels, resolveAiModel};
+module.exports = {AI_PROVIDERS, DEFAULT_AI_MODELS, OPENAI_COMPATIBLE_PROVIDERS, AI_MODEL_PATTERN, isValidAiModel, normalizeAiModels, validateAiModels, resolveAiModel};

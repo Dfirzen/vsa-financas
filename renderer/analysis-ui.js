@@ -27,21 +27,21 @@ window.AnalysisUI = (()=>{
         try{
             const snapshot=await getSnapshot();
             if(!snapshot.positions.length&&!snapshot.monthly.length)throw Error('Importe suas movimentações B3 antes de gerar uma análise.');
-            el('analysis-status').textContent='A Kaguya está analisando seus dados…';
+            el('analysis-status').textContent='A Kaguya está analisando seus dados…';window.setKaguyaState?.('thinking','curiosa');
             const data=await window.api.aiAnalyze({snapshot,analysisType:topic});
             if(data.error)throw Error(data.error);
             if(typeof data.analysis!=='string'||!data.analysis.trim())throw Error('A IA não retornou uma análise. Tente novamente.');
             latest={analysis:data.analysis,topic,snapshot,createdAt:new Date().toISOString()};showReport();
             try{localStorage.setItem('vsa-analysis-v1',JSON.stringify(latest));}catch(_){/* The current result remains visible if local storage is full. */}
-            el('analysis-status').textContent='Análise concluída.';await refresh();
-        }catch(e){el('analysis-status').textContent=e.message;}
+            el('analysis-status').textContent='Análise concluída.';window.setKaguyaState?.('speaking','ideia');await refresh();
+        }catch(e){el('analysis-status').textContent=e.message;window.setKaguyaState?.('speaking','brava');}
         finally{busy=false;buttons.forEach(b=>b.disabled=false);}
     }
     function init(snapshotProvider,chat){
         getSnapshot=snapshotProvider;openChat=chat;
         const banner=el('ai-setup-banner');
         el('analise').replaceChildren();if(banner)el('analise').append(banner);
-        const content=document.createElement('div');content.innerHTML=`<div class="goals-hero"><div><span class="goals-eyebrow">KAGUYA · SUA CARTEIRA EM CONTEXTO</span><h2>Entenda o que seus números dizem</h2><p>Resultados, renda e metas explicados a partir do seu extrato.</p></div><img src="assets/kaguya/kaguya_curiosa_avatar.png" alt="Kaguya" width="86" height="86" style="border-radius:50%;object-fit:cover;"></div>
+        const content=document.createElement('div');content.innerHTML=`<div class="goals-hero"><div><span class="goals-eyebrow">KAGUYA · SUA CARTEIRA EM CONTEXTO</span><h2>Entenda o que seus números dizem</h2><p>Resultados, renda e metas explicados a partir do seu extrato.</p></div><img src="assets/kaguya/kaguya_curiosa_avatar.png" alt="" aria-hidden="true" width="86" height="86" style="border-radius:50%;object-fit:cover;animation:kaguyaFloat 4.5s ease-in-out infinite;"></div>
             <p class="goal-context" id="analysis-data-date"></p><div class="analysis-summary"><div><small>Custo das posições</small><strong id="analysis-cost">—</strong></div><div><small>Valor de mercado</small><strong id="analysis-value">—</strong></div><div><small>Proventos no filtro</small><strong id="analysis-income">—</strong></div></div>
             <p class="goal-note">O resumo considera ativos importados da B3, sem saldo em conta ou cadastros manuais. Ao pedir uma análise, o app envia esse retrato e suas metas ao provedor de IA configurado. Requer internet e usa sua API.</p>
             <div class="analysis-questions">${Object.entries(topics).map(([key,title])=>`<button type="button" class="goal-card" data-analysis-topic="${key}"><strong>${title}</strong><span>${{overview:'Como estão patrimônio, renda e objetivos?',performance:'O que explica ganhos e perdas?',income:'Quanto recebi e como minha renda evoluiu?',goals:'Estou avançando no meu plano?'}[key]}</span></button>`).join('')}</div>

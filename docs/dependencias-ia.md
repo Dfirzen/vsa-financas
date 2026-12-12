@@ -50,7 +50,7 @@ Agora (`src/services/ai-models.js` + Configurações > Inteligência
 Artificial > **Modelo de IA**):
 
 - cada provedor guarda seu próprio modelo em `ai_models`
-  (`{gemini, openai, anthropic}`) no `config.json`;
+  (`{gemini, openai, anthropic, nvidia, meta}`) no `config.json`;
 - campo vazio = modelo padrão do provedor (os mesmos de antes, por
   compatibilidade com chaves/contas existentes);
 - identificador validado (letras, números e `. _ - / :`, até 128
@@ -63,3 +63,26 @@ Artificial > **Modelo de IA**):
 Para atualizar um modelo aposentado: copie o identificador atual da
 documentação/console do provedor, cole no campo do provedor selecionado e
 salve. Não é preciso atualizar o VS&A nem trocar a chave.
+
+## Provedores Nvidia e Meta
+
+Além de Gemini, OpenAI e Anthropic, o VS&A aceita:
+
+- **Nvidia NIM** (`nvidia`): API compatível com OpenAI Chat Completions
+  em `https://integrate.api.nvidia.com/v1`, chave Bearer criada em
+  build.nvidia.com. Padrão: `nvidia/nemotron-3-super-120b-a12b`
+  (Nemotron 3 Super). Fonte oficial: documentação NIM em
+  docs.api.nvidia.com.
+- **Meta Model API** (`meta`): API compatível com OpenAI Chat
+  Completions em `https://api.meta.ai/v1`, chave Bearer (`MODEL_API_KEY`)
+  criada no painel da Model API. Padrão: `muse-spark-1.3`. Fonte
+  oficial: dev.meta.ai/docs. Modelos `-contributor` têm condições de
+  uso de dados diferentes; o padrão é o modo Standard.
+
+Cada provedor guarda **sua própria chave** (`ai_api_key_<provedor>`,
+cifrada pelo `safeStorage`: DPAPI no Windows, GNOME Keyring/KWallet no
+Linux, sessão com aviso sem chaveiro) e seu próprio modelo. A chave
+única de versões anteriores migra para o provedor então selecionado.
+Nenhuma chave entra no backup do perfil. Trocar de provedor não apaga
+chave nem modelo dos outros; campo de chave vazio ao salvar mantém a
+chave já salva daquele provedor.

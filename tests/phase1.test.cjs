@@ -142,7 +142,7 @@ test('Linux without a real keyring keeps legacy secrets session-only and removes
     const config = service.getConfig();
     assert.equal(config.ai_api_key, 'synthetic-secret');
     assert.equal(config.credential_protection.available, false);
-    assert.deepEqual(config.credential_protection.sessionOnlyFields, ['ai_api_key']);
+    assert.deepEqual(config.credential_protection.sessionOnlyFields, ['ai_api_key_openai']);
     assert.match(config.credential_protection.warning, /chaveiro do Linux/);
     assert.ok(!fs.readFileSync(path.join(dir, 'config.json'), 'utf8').includes('synthetic-secret'));
     service.saveConfig({user_name: 'Outro nome'});
@@ -159,7 +159,7 @@ test('basic_text is not encryption and undecryptable ciphertext is preserved', (
     const service = new ConfigService({dataDir: dir, safeStorage: unavailableStorage, platform: 'linux'});
     assert.equal(service.getConfig().ai_api_key, '');
     service.saveConfig({user_name: 'Teste'});
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).ai_api_key_encrypted, ciphertext);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')).ai_api_key_openai_encrypted, ciphertext);
     fs.rmSync(dir, {recursive: true, force: true});
 });
 
@@ -169,7 +169,7 @@ test('secure safeStorage persists encrypted secrets and reloads them', () => {
     service.saveConfig({ai_api_key: 'synthetic-secret', is_configured: true});
     const raw = fs.readFileSync(path.join(dir, 'config.json'), 'utf8');
     assert.ok(!raw.includes('synthetic-secret'));
-    assert.ok(JSON.parse(raw).ai_api_key_encrypted);
+    assert.ok(JSON.parse(raw).ai_api_key_openai_encrypted);
     const reloaded = new ConfigService({dataDir: dir, safeStorage: secureStorage, platform: 'linux'});
     assert.equal(reloaded.getConfig().ai_api_key, 'synthetic-secret');
     fs.rmSync(dir, {recursive: true, force: true});

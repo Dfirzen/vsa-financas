@@ -129,6 +129,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const targetScreen = document.getElementById(targetId);
         if (!targetScreen) return;
         targetScreen.classList.add('active');
+        // Nova tela começa do topo da área rolável (a janela não rola).
+        document.getElementById('main-content')?.scrollTo({top: 0});
         if (pageTitle) pageTitle.textContent = nav.title;
         if (pageSubtitle) pageSubtitle.textContent = nav.subtitle;
         window.VsaA11y?.announce(nav.announce);
@@ -2662,7 +2664,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if (avatarEmotion === 'brava' || (typeof text === 'string' && (text.startsWith('**Erro') || text.includes('Erro:')))) {
                 avatarImgSrc = 'assets/kaguya/kaguya_brava_avatar.png';
             }
-            avatarDiv.innerHTML = `<img src="${avatarImgSrc}" class="ai-msg-avatar-img" alt="Kaguya" />`;
+            avatarDiv.innerHTML = `<img src="${avatarImgSrc}" class="ai-msg-avatar-img" alt="" aria-hidden="true" />`;
         } else {
             avatarDiv.textContent = '👤';
         }
@@ -2684,6 +2686,29 @@ document.addEventListener('DOMContentLoaded', () => {
         chatMessages.scrollTop = chatMessages.scrollHeight; // Auto-scroll
     }
 
+    // Estados visuais da Kaguya (ociosa/pensando/respondendo) no botão
+    // flutuante e no avatar do chat. Decorativo: não anuncia nada.
+    let kaguyaStateTimer = null;
+    function setKaguyaState(state, emotion) {
+        const fab = document.getElementById('btn-toggle-chat');
+        const drawerAvatar = document.getElementById('chat-drawer-avatar');
+        for (const el of [fab, drawerAvatar]) {
+            if (el) el.dataset.kaguyaState = state;
+        }
+        if (emotion) {
+            const src = `assets/kaguya/kaguya_${emotion}_avatar.png`;
+            const fabImg = fab?.querySelector('.chat-fab-avatar-img');
+            const drawerImg = drawerAvatar?.querySelector('.chat-drawer-avatar-img');
+            if (fabImg) fabImg.src = src;
+            if (drawerImg) drawerImg.src = src;
+        }
+        clearTimeout(kaguyaStateTimer);
+        if (state === 'speaking') {
+            kaguyaStateTimer = setTimeout(() => setKaguyaState('idle', 'curiosa'), 3000);
+        }
+    }
+    window.setKaguyaState = setKaguyaState;
+
     async function sendChatMessage() {
         if (!chatInput || !chatInput.value.trim()) return;
         
@@ -2695,6 +2720,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Add user message to UI
         addChatMessage('user', userMsg);
         
+        setKaguyaState('thinking', 'curiosa');
         // Show typing indicator
         if (aiTyping) {
             aiTyping.classList.remove('hidden');
@@ -2712,12 +2738,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (aiTyping) aiTyping.classList.add('hidden');
             
             if (data.error) {
+                setKaguyaState('speaking', 'brava');
                 addChatMessage('bot', `**Erro:** ${data.error}`, 'brava');
             } else if (data.response) {
+                setKaguyaState('speaking', 'ideia');
                 addChatMessage('bot', data.response, 'curiosa');
+            } else {
+                setKaguyaState('idle', 'curiosa');
             }
             await renderConversations();
         } catch(e) {
+            setKaguyaState('speaking', 'brava');
             if (aiTyping) aiTyping.classList.add('hidden');
             addChatMessage('bot', `**Erro de conexão:** Não foi possível comunicar com o servidor.`, 'brava');
             console.error(e);
@@ -2846,12 +2877,34 @@ document.addEventListener('DOMContentLoaded', () => {
             defaultModel: 'claude-3-5-sonnet-latest',
             label: 'API KEY DA ANTHROPIC',
             hint: 'Crie em <a href="https://console.anthropic.com/settings/keys" target="_blank" style="color: var(--primary-color);">console.anthropic.com/settings/keys</a>'
+        },
+        nvidia: {
+            defaultModel: 'nvidia/nemotron-3-super-120b-a12b',
+            label: 'API KEY DA NVIDIA (NIM)',
+            hint: 'Crie em <a href="https://build.nvidia.com/settings/api-key" target="_blank" style="color: var(--primary-color);">build.nvidia.com/settings/api-key</a>'
+        },
+        meta: {
+            defaultModel: 'muse-spark-1.3',
+            label: 'API KEY DA META (MODEL API)',
+            hint: 'Crie no painel da Meta Model API; guia em <a href="https://dev.meta.ai/docs/quickstart" target="_blank" style="color: var(--primary-color);">dev.meta.ai/docs/quickstart</a>'
         }
     };
+    // Estado mascarado da chave salva de cada provedor (sem a chave).
+    let savedAiKeyMasked = {};
+    function refreshAiKeyStatus(provider) {
+        if (!configKeyStatus) return;
+        if (savedAiKeyMasked[provider]) {
+            configKeyStatus.textContent = '✅ Salva';
+            configKeyStatus.className = 'config-key-status success';
+        } else {
+            configKeyStatus.textContent = 'Não configurada';
+            configKeyStatus.className = 'config-key-status unconfigured';
+        }
+    }
 
     // Modelo de IA por provedor (vazio = padrão do provedor)
     const aiModelInput = document.getElementById('config-ai-model');
-    let currentAiModels = {gemini: '', openai: '', anthropic: ''};
+    let currentAiModels = {gemini: '', openai: '', anthropic: '', nvidia: '', meta: ''};
     function refreshAiModelField(provider) {
         const info = providerInfo[provider] || providerInfo.gemini;
         if (aiModelInput) {
@@ -2883,6 +2936,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const info = providerInfo[provider] || providerInfo.gemini;
             if (configApiKeyLabel) configApiKeyLabel.textContent = info.label;
             if (configApiKeyHint) configApiKeyHint.innerHTML = info.hint;
+            refreshAiKeyStatus(provider);
         });
     });
 
@@ -3146,7 +3200,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('config-user-name').value = cfg.user_name || '';
             document.getElementById('config-excel-path').value = cfg.excel_folder_path || '';
             configProviderInput.value = cfg.ai_provider || 'gemini';
-            currentAiModels = {gemini: '', openai: '', anthropic: ''};
+            currentAiModels = {gemini: '', openai: '', anthropic: '', nvidia: '', meta: ''};
             for (const p of Object.keys(currentAiModels)) {
                 const saved = cfg.ai_models?.[p];
                 // Só mostra valor quando difere do padrão; vazio = padrão.
@@ -3165,14 +3219,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (configApiKeyLabel) configApiKeyLabel.textContent = info.label;
             if (configApiKeyHint) configApiKeyHint.innerHTML = info.hint;
 
-            // Show masked key status
-            if (cfg.ai_api_key_masked) {
-                configKeyStatus.textContent = '✅ Salva';
-                configKeyStatus.className = 'config-key-status success';
-            } else {
-                configKeyStatus.textContent = 'Não configurada';
-                configKeyStatus.className = 'config-key-status unconfigured';
-            }
+            // Show masked key status of the selected provider
+            savedAiKeyMasked = cfg.ai_api_keys_masked || {};
+            refreshAiKeyStatus(cfg.ai_provider || 'gemini');
         } catch(e) {
             console.error('Error loading config:', e);
         }

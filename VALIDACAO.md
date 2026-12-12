@@ -82,6 +82,9 @@ somente dados sintéticos; a fixture no formato da B3 fica em
 | `fiscal-core` (validação, agrupamento, não calculado) | `tests/phase2.test.cjs`, `test:flows` |
 | `ai-models` / `http-fetch` / SDKs de IA com clientes falsos | `tests/phase2-infra.test.cjs` |
 | Dependências fixas, audit no CI, SBOM/checksums/release | `tests/phase2-infra.test.cjs`, workflows |
+| Layout app shell (sidebar/topbar fixos, só conteúdo rola) | `tests/layout-providers-kaguya.test.cjs`, `test:window`, `test:responsive` |
+| Provedores Nvidia/Meta, chave por provedor, migração e backup sem chaves | `tests/layout-providers-kaguya.test.cjs` |
+| Persona Kaguya e avatar animado (estados, movimento reduzido) | `tests/layout-providers-kaguya.test.cjs`, `test:a11y` |
 
 Lacunas justificadas: DPAPI, instalador NSIS, SmartScreen e o atualizador
 Windows só são totalmente validados em Windows real ou no CI Windows;
