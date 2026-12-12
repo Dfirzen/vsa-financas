@@ -1,34 +1,138 @@
 name: Publicar atualização
 
+# Release segura (docs/release-segura.md):
+# - só roda em tag v<versão> idêntica ao package.json;
+# - builds Windows/Linux separados, com npm audit antes de compilar;
+# - assinatura Windows quando CSC_LINK/CSC_KEY_PASSWORD existirem
+#   (sem certificado, build sai sem assinatura e com aviso explícito);
+# - assinatura GPG destacada do AppImage quando a chave existir;
+# - SBOM CycloneDX + SHA256SUMS.txt conferidos antes de publicar;
+# - publicação somente após aprovação manual no environment "release".
 on:
   push:
     tags:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
+      - name: Validar tag e versão
+        shell: bash
+        run: node -e "const v=require('./package.json').version; if(process.env.GITHUB_REF_NAME !== 'v'+v){console.error('Tag '+process.env.GITHUB_REF_NAME+' difere da versão v'+v); process.exit(1)}"
       - run: npm ci
-      - run: npm run build
-      - name: Publicar instalador e metadados do atualizador
-        shell: pwsh
+      - name: Auditoria de dependências (npm audit)
+        run: npm run audit
+      - name: Build Windows (assinado se houver certificado)
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$CSC_LINK" ]; then
+            echo "Certificado configurado: exigindo assinatura de código."
+            npm run build:win -- --config.win.forceCodeSigning=true
+          else
+            echo "::warning::CSC_LINK não configurado: instalador Windows SEM assinatura (SmartScreen pode alertar). Ver docs/release-segura.md."
+            npm run build:win
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vsa-windows-release
+          path: |
+            dist-electron/VSA-*-setup.exe
+            dist-electron/VSA-*-setup.exe.blockmap
+            dist-electron/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Validar tag e versão
+        run: node -e "const v=require('./package.json').version; if(process.env.GITHUB_REF_NAME !== 'v'+v){console.error('Tag '+process.env.GITHUB_REF_NAME+' difere da versão v'+v); process.exit(1)}"
+      - run: npm ci
+      - name: Auditoria de dependências (npm audit)
+        run: npm run audit
+      - run: npm run build:linux
+      - name: SBOM CycloneDX das dependências
+        run: |
+          npm run sbom
+          cp sbom.cdx.json dist-electron/sbom.cdx.json
+      - name: Assinatura GPG do AppImage (se houver chave)
+        env:
+          LINUX_GPG_PRIVATE_KEY: ${{ secrets.LINUX_GPG_PRIVATE_KEY }}
+          LINUX_GPG_PASSPHRASE: ${{ secrets.LINUX_GPG_PASSPHRASE }}
+        run: |
+          if [ -n "$LINUX_GPG_PRIVATE_KEY" ]; then
+            printf '%s' "$LINUX_GPG_PRIVATE_KEY" | gpg --batch --import
+            for appimage in dist-electron/VSA-*-linux.AppImage; do
+              gpg --batch --yes --pinentry-mode loopback \
+                --passphrase "$LINUX_GPG_PASSPHRASE" \
+                --armor --detach-sign --output "$appimage.asc" "$appimage"
+            done
+          else
+            echo "::warning::LINUX_GPG_PRIVATE_KEY não configurada: AppImage sem assinatura GPG (checksums SHA-256 continuam publicados). Ver docs/release-segura.md."
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vsa-linux-release
+          path: |
+            dist-electron/VSA-*-linux.AppImage
+            dist-electron/VSA-*-linux.AppImage.asc
+            dist-electron/latest-linux.yml
+            dist-electron/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    # Aprovação manual: configure required reviewers no environment
+    # "release" (Settings > Environments). Sem aprovação, nada publica.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Validar tag e versão
+        run: node -e "const v=require('./package.json').version; if(process.env.GITHUB_REF_NAME !== 'v'+v){console.error('Tag '+process.env.GITHUB_REF_NAME+' difere da versão v'+v); process.exit(1)}"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: vsa-*-release
+          path: release-assets
+          merge-multiple: true
+      - name: Conferir artefatos, metadados e checksums
+        run: |
+          test -f release-assets/latest.yml
+          test -f release-assets/latest-linux.yml
+          test -f release-assets/sbom.cdx.json
+          ls release-assets/VSA-*-setup.exe
+          ls release-assets/VSA-*-setup.exe.blockmap
+          ls release-assets/VSA-*-linux.AppImage
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "^version: $version\$" release-assets/latest.yml
+          grep -q "^version: $version\$" release-assets/latest-linux.yml
+          node scripts/release-artifacts.cjs create release-assets
+          node scripts/release-artifacts.cjs verify release-assets
+          cat release-assets/SHA256SUMS.txt
+      - name: Publicar instaladores e metadados do atualizador
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = @(
-            (Get-ChildItem "dist-electron/VSA-*-setup.exe").FullName
-            (Get-ChildItem "dist-electron/VSA-*-setup.exe.blockmap").FullName
-            (Resolve-Path "dist-electron/latest.yml").Path
-          )
-          gh release create $env:GITHUB_REF_NAME $assets `
-            --title "VS&A $env:GITHUB_REF_NAME" `
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --title "VS&A $GITHUB_REF_NAME" \
             --generate-notes

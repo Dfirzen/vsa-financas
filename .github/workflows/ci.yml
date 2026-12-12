@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Vulnerabilidades conhecidas (high/critical) reprovam o CI.
+      # Uma vez por matriz basta: a árvore de dependências é a mesma.
+      - name: Auditoria de dependências (npm audit)
+        if: runner.os == 'Linux'
+        run: npm run audit
+      - name: SBOM CycloneDX das dependências
+        if: runner.os == 'Linux'
+        run: npm run sbom
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: runner.os == 'Linux'
+        with:
+          name: vsa-sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 7
+      - run: npm test
+      - run: npm run check:privacy
+      - run: npm run prepare:renderer
+      - name: Testes Electron no Windows
+        if: runner.os == 'Windows'
+        run: |
+          npm run test:flows
+          npm run test:responsive
+          npm run test:fii-categories
+          npm run test:etfs
+          npm run test:electron
+          npm run test:window
+      - name: Testes Electron no Linux
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a npm run test:flows
+          xvfb-run -a npm run test:responsive
+          xvfb-run -a npm run test:fii-categories
+          xvfb-run -a npm run test:etfs
+          xvfb-run -a npm run test:electron
+          xvfb-run -a npm run test:window
+      - name: Build empacotado sem publicar
+        run: npx electron-builder --dir --publish never
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vsa-${{ runner.os }}-dir
+          path: dist-electron/**
+          if-no-files-found: error
+          retention-days: 7
