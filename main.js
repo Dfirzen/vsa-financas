@@ -2,14 +2,24 @@
  * Electron Main Process
  * Creates the native desktop window and initializes all backend services.
  */
-const { app, BrowserWindow, Menu, ipcMain, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, nativeTheme, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { registerIpcHandlers } = require('./src/ipc-handlers');
 const { autoUpdater } = require('electron-updater');
+const {assertTrustedSender, validateThemeSource} = require('./src/ipc-security');
+const {validateExternalUrl} = require('./src/services/external-links');
+const {updaterSupport, usesCustomWindowFrame} = require('./src/platform');
 
-function setupAutoUpdater(window) {
-    if (!app.isPackaged) return;
+let updaterConfigured = false;
+let updateDownloaded = false;
+function setupAutoUpdater() {
+    if (updaterConfigured || !updaterSupport({isPackaged: app.isPackaged}).supported) return;
+    updaterConfigured = true;
+    const send = (channel, payload) => {
+        const window = mainWindow;
+        if (window && !window.isDestroyed()) window.webContents.send(channel, payload);
+    };
 
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
@@ -30,24 +40,25 @@ function setupAutoUpdater(window) {
     });
 
     autoUpdater.on('update-available', (info) => {
-        window.webContents.send('updater:update-available', info);
+        send('updater:update-available', info);
     });
 
     autoUpdater.on('update-not-available', (info) => {
-        window.webContents.send('updater:update-not-available', info);
+        send('updater:update-not-available', info);
     });
 
     autoUpdater.on('error', (err) => {
         console.error('Erro no autoUpdater:', err);
-        window.webContents.send('updater:error', err.message);
+        send('updater:error', 'Não foi possível verificar atualizações.');
     });
 
     autoUpdater.on('download-progress', (progressObj) => {
-        window.webContents.send('updater:download-progress', progressObj.percent);
+        send('updater:download-progress', progressObj.percent);
     });
 
     autoUpdater.on('update-downloaded', (info) => {
-        window.webContents.send('updater:update-downloaded', info);
+        updateDownloaded = true;
+        send('updater:update-downloaded', info);
     });
 }
 
@@ -65,7 +76,7 @@ function createWindow() {
         height: 900,
         minWidth: 1024,
         minHeight: 700,
-        frame: process.platform !== 'win32',
+        frame: !usesCustomWindowFrame(),
         icon: path.join(__dirname, 'Icone.png'),
         title: 'V S & A',
         backgroundColor: '#15191C', // Match app background for instant paint
@@ -83,7 +94,10 @@ function createWindow() {
 
     // Load the renderer HTML
     mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-    mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    mainWindow.webContents.setWindowOpenHandler(({url}) => {
+        try { shell.openExternal(validateExternalUrl(url)); } catch (_) { /* denied */ }
+        return { action: 'deny' };
+    });
     mainWindow.webContents.on('will-navigate', event => event.preventDefault());
     const sendWindowState = () => mainWindow?.webContents.send('window:state', { maximized: mainWindow.isMaximized() });
     mainWindow.on('maximize', sendWindowState);
@@ -92,7 +106,7 @@ function createWindow() {
     // Show window when content is ready (prevents white flash)
     mainWindow.once('ready-to-show', () => {
         mainWindow.show();
-        setupAutoUpdater(mainWindow);
+        setupAutoUpdater();
     });
 
     // Handle window close
@@ -106,6 +120,7 @@ app.whenReady().then(() => {
     registerIpcHandlers();
 
     ipcMain.handle('window:action', (event, action) => {
+        assertTrustedSender(event);
         const win = BrowserWindow.fromWebContents(event.sender);
         if (!win || win !== mainWindow || !['minimize', 'toggle-maximize', 'close', 'state'].includes(action)) return null;
         if (action === 'minimize') win.minimize();
@@ -115,11 +130,13 @@ app.whenReady().then(() => {
     });
 
     // --- Version & Changelog IPC ---
-    ipcMain.handle('get-app-version', () => {
+    ipcMain.handle('get-app-version', (event) => {
+        assertTrustedSender(event);
         return app.getVersion();
     });
 
-    ipcMain.handle('read-changelog', () => {
+    ipcMain.handle('read-changelog', (event) => {
+        assertTrustedSender(event);
         try {
             const changelogPath = path.join(__dirname, 'CHANGELOG.md');
             if (fs.existsSync(changelogPath)) {
@@ -132,26 +149,31 @@ app.whenReady().then(() => {
     });
 
     // --- Theme Source IPC (nativeTheme) ---
-    ipcMain.handle('set-theme-source', (_, source) => {
-        nativeTheme.themeSource = source; // 'light', 'dark', 'system'
+    ipcMain.handle('set-theme-source', (event, source) => {
+        assertTrustedSender(event);
+        nativeTheme.themeSource = validateThemeSource(source);
         return nativeTheme.shouldUseDarkColors;
     });
 
-    ipcMain.handle('get-system-theme', () => {
+    ipcMain.handle('get-system-theme', (event) => {
+        assertTrustedSender(event);
         return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
     });
 
-    ipcMain.on('updater:quit-and-install', () => {
-        autoUpdater.quitAndInstall();
+    ipcMain.on('updater:quit-and-install', (event) => {
+        assertTrustedSender(event);
+        if (updateDownloaded && updaterSupport({isPackaged: app.isPackaged}).supported) autoUpdater.quitAndInstall();
     });
 
-    ipcMain.handle('updater:check', async () => {
+    ipcMain.handle('updater:check', async (event) => {
+        assertTrustedSender(event);
+        const support = updaterSupport({isPackaged: app.isPackaged});
+        if (!support.supported) return { error: support.reason };
         try {
-            if (!app.isPackaged) return { error: 'Disponível apenas na versão final compilada.' };
             await autoUpdater.checkForUpdates();
             return { success: true };
-        } catch (err) {
-            return { error: err.message };
+        } catch (_) {
+            return { error: 'Não foi possível verificar atualizações.' };
         }
     });
 

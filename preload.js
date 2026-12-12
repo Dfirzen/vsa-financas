@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
 
     // Extrato
     getExtratoFiles: () => ipcRenderer.invoke('get-extrato-files'),
+    openExternal: (url) => ipcRenderer.invoke('open-external', url),
 
     // Market Data
     getQuotes: (tickers, force) => ipcRenderer.invoke('get-quotes', tickers, force),
@@ -38,10 +39,6 @@ contextBridge.exposeInMainWorld('api', {
     aiAnalyze: (data) => ipcRenderer.invoke('ai-analyze', data),
     aiChat: (data) => ipcRenderer.invoke('ai-chat', data),
 
-    // Strategy (persistent memory)
-    getStrategy: () => ipcRenderer.invoke('get-strategy'),
-    inferStrategy: (data) => ipcRenderer.invoke('infer-strategy', data),
-
     // Conversations (multi-chat history)
     getConversations: () => ipcRenderer.invoke('get-conversations'),
     getActiveConversation: () => ipcRenderer.invoke('get-active-conversation'),
@@ -51,8 +48,13 @@ contextBridge.exposeInMainWorld('api', {
     deleteConversation: (id) => ipcRenderer.invoke('delete-conversation', id),
     renameConversation: (id, title) => ipcRenderer.invoke('rename-conversation', id, title),
 
+    // Backup/restauração do perfil (senha só transita, nunca é salva)
+    exportBackup: (data) => ipcRenderer.invoke('backup-export', data),
+    prepareRestoreBackup: (data) => ipcRenderer.invoke('backup-restore-prepare', data),
+    commitRestoreBackup: (id) => ipcRenderer.invoke('backup-restore-commit', id),
+    cancelRestoreBackup: (id) => ipcRenderer.invoke('backup-restore-cancel', id),
+
     // Native dialogs
-    selectFile: (options) => ipcRenderer.invoke('select-file', options),
     selectFolder: () => ipcRenderer.invoke('select-folder'),
 
     // Version & Changelog

@@ -1,48 +1,79 @@
 /**
  * AI Service - Port of ai_service.py
- * Integration with Google Gemini, OpenAI, and Anthropic for portfolio analysis.
+ * Integration with Google Gemini, OpenAI, Anthropic, Nvidia NIM and Meta Model API for portfolio analysis.
  */
 
 const { SYSTEM_PROMPT, analysisPrompt } = require('./analysis-prompt');
+const {validatePortfolioData, validateSessionId, withTimeout, MAX_AI_MESSAGE_LENGTH} = require('./ai-validation');
+const {resolveAiModel, OPENAI_COMPATIBLE_PROVIDERS} = require('./ai-models');
 
 class AIService {
-    constructor() {
+    constructor({timeoutMs = 60000, clientFactory = null} = {}) {
         this._provider = null;
         this._apiKey = null;
         this._model = null;
+        this._modelName = null;
+        this._clientFactory = clientFactory;
         this._userName = '';
-        this.chatSessions = {}; // session_id -> chat history
-        this.restoredMessages = {};
+        this._timeoutMs = timeoutMs;
+        this._inflight = null;
+        this.chatSessions = new Map();
+        this.restoredMessages = new Map();
     }
 
-    async configure(provider, apiKey, userName = '') {
+    async _singleFlight(operation) {
+        if (this._inflight) return {error: 'Já existe uma chamada de IA em andamento. Aguarde a resposta anterior.'};
+        const promise = withTimeout(operation, this._timeoutMs);
+        this._inflight = promise;
+        try { return await promise; }
+        finally { if (this._inflight === promise) this._inflight = null; }
+    }
+
+    _errorResult(error, rateMessage) {
+        const err = String(error?.message || error || '');
+        if (err.includes('429') || err.includes('Quota') || err.toLowerCase().includes('rate')) return {error: rateMessage};
+        if (err.includes('demorou demais')) return {error: err};
+        if (err.includes('404') || /model/i.test(err) && /(not found|não encontrado|does not exist|invalid)/i.test(err)) {
+            return {error: `O modelo de IA configurado (${this._modelName || 'padrão'}) não foi aceito pelo provedor; ele pode ter sido aposentado. Confira o modelo em Configurações > Inteligência Artificial.`};
+        }
+        return {error: 'Não foi possível concluir a chamada de IA. Confira provedor, chave e conexão e tente novamente.'};
+    }
+
+    async configure(provider, apiKey, userName = '', models = null) {
         this._provider = provider;
         this._apiKey = apiKey;
         this._userName = userName;
         this._model = null;
-        this.chatSessions = {}; // Reset sessions on reconfigure
+        this._modelName = resolveAiModel(provider, models);
+        this.chatSessions.clear();
+        this.restoredMessages.clear();
 
         if (!apiKey) return;
 
         try {
-            if (provider === 'gemini') {
-                const { GoogleGenerativeAI } = require('@google/generative-ai');
-                const genAI = new GoogleGenerativeAI(apiKey);
-                this._model = genAI.getGenerativeModel({
-                    model: 'gemini-2.0-flash',
-                    systemInstruction: SYSTEM_PROMPT
-                });
-            } else if (provider === 'openai') {
+            if (this._clientFactory) {
+                this._model = this._clientFactory(provider, apiKey, this._modelName);
+            } else if (provider === 'gemini') {
+                const { GoogleGenAI } = require('@google/genai');
+                this._model = new GoogleGenAI({ apiKey });
+            } else if (OPENAI_COMPATIBLE_PROVIDERS[provider]) {
+                // OpenAI, Nvidia NIM e Meta Model API falam Chat
+                // Completions; muda só a baseURL (e a chave/modelo).
                 const OpenAI = require('openai');
-                this._model = new OpenAI({ apiKey, timeout: 60000, maxRetries: 1 });
+                const {baseURL} = OPENAI_COMPATIBLE_PROVIDERS[provider];
+                this._model = new OpenAI({ apiKey, baseURL, timeout: this._timeoutMs, maxRetries: 1 });
             } else if (provider === 'anthropic') {
                 const Anthropic = require('@anthropic-ai/sdk');
-                this._model = new Anthropic({ apiKey });
+                this._model = new Anthropic({ apiKey, timeout: this._timeoutMs, maxRetries: 1 });
             }
         } catch (e) {
             console.error(`Error configuring AI (${provider}): ${e}`);
             this._model = null;
         }
+    }
+
+    modelInfo() {
+        return {provider: this._provider, model: this._modelName, configured: this.isConfigured()};
     }
 
     isConfigured() {
@@ -70,15 +101,15 @@ class AIService {
         if (portfolioData.categories) {
             lines.push('### Ativos por Categoria:');
             for (const [catName, catData] of Object.entries(portfolioData.categories)) {
-                const total = catData.total || 0;
+                const total = Number(catData.total) || 0;
                 const ativos = catData.ativos || {};
                 lines.push(`\n**${catName}** (Total: R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}):`)
                 for (const [ticker, info] of Object.entries(ativos)) {
-                    const quant = info.quant || 0;
+                    const quant = Number(info.quant) || 0;
                     if (quant > 0) {
-                        const avgPrice = info.avgPrice ?? (quant > 0 ? info.investedVal / quant : 0);
-                        const currentPrice = info.currentPrice || 0;
-                        const totalVal = info.totalValue || quant * currentPrice;
+                        const avgPrice = Number(info.avgPrice ?? (quant > 0 ? Number(info.investedVal || 0) / quant : 0)) || 0;
+                        const currentPrice = Number(info.currentPrice) || 0;
+                        const totalVal = Number(info.totalValue) || quant * currentPrice;
                         lines.push(`  - ${ticker}: ${quant} cotas | PM: R$ ${avgPrice.toFixed(2)} | Preço Atual: R$ ${currentPrice.toFixed(2)} | Total: R$ ${totalVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
                     }
                 }
@@ -89,20 +120,20 @@ class AIService {
         if (portfolioData.performance) {
             const perf = portfolioData.performance;
             lines.push('\n### Performance:');
-            if (perf.patrimonio !== undefined) lines.push(`- Patrimônio Total: R$ ${(perf.patrimonio || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
-            if (perf.investido !== undefined) lines.push(`- Valor Investido: R$ ${(perf.investido || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
-            if (perf.lucro !== undefined) lines.push(`- Lucro/Prejuízo: R$ ${(perf.lucro || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
-            if (perf.proventos !== undefined) lines.push(`- Proventos Recebidos (período informado): R$ ${(perf.proventos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
-            if (perf.proventos_media !== undefined) lines.push(`- Média Mensal de Proventos: R$ ${(perf.proventos_media || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            if (perf.patrimonio !== undefined) lines.push(`- Patrimônio Total: R$ ${(Number(perf.patrimonio) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            if (perf.investido !== undefined) lines.push(`- Valor Investido: R$ ${(Number(perf.investido) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            if (perf.lucro !== undefined) lines.push(`- Lucro/Prejuízo: R$ ${(Number(perf.lucro) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            if (perf.proventos !== undefined) lines.push(`- Proventos Recebidos (período informado): R$ ${(Number(perf.proventos) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            if (perf.proventos_media !== undefined) lines.push(`- Média Mensal de Proventos: R$ ${(Number(perf.proventos_media) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
         }
 
         // Rentabilidade
         if (portfolioData.rentabilidade) {
             const rent = portfolioData.rentabilidade;
             lines.push('\n### Rentabilidade estimada (Modified Dietz mensal):');
-            if (rent.total !== undefined) lines.push(`- Total Acumulada: ${(rent.total || 0).toFixed(2)}%`);
-            if (rent['12m'] !== undefined) lines.push(`- Últimos 12 Meses: ${(rent['12m'] || 0).toFixed(2)}%`);
-            if (rent['1m'] !== undefined) lines.push(`- Último Mês: ${(rent['1m'] || 0).toFixed(2)}%`);
+            if (rent.total !== undefined) lines.push(`- Total Acumulada: ${(Number(rent.total) || 0).toFixed(2)}%`);
+            if (rent['12m'] !== undefined) lines.push(`- Últimos 12 Meses: ${(Number(rent['12m']) || 0).toFixed(2)}%`);
+            if (rent['1m'] !== undefined) lines.push(`- Último Mês: ${(Number(rent['1m']) || 0).toFixed(2)}%`);
             if (rent.vs_cdi) lines.push(`- vs CDI: ${rent.vs_cdi}`);
         }
 
@@ -110,9 +141,9 @@ class AIService {
         if (portfolioData.metas) {
             lines.push('\n### Metas do Investidor:');
             for (const meta of portfolioData.metas) {
-                const perc = meta.value_target > 0 ? (meta.value_current / meta.value_target * 100) : 0;
+                const perc = Number(meta.value_target) > 0 ? (Number(meta.value_current) / Number(meta.value_target) * 100) : 0;
                 const status = meta.kind === 'recurring' || meta.id === 'aporte_mensal' ? 'Compromisso recorrente ativo; não concluído' : perc >= 100 ? 'Objetivo atingido' : `${perc.toFixed(1)}%`;
-                lines.push(`  - ${meta.title}: Atual R$ ${(meta.value_current || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / Objetivo R$ ${(meta.value_target || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${status})`);
+                lines.push(`  - ${meta.title}: Atual R$ ${(Number(meta.value_current) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / Objetivo R$ ${(Number(meta.value_target) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${status})`);
             }
         }
 
@@ -120,8 +151,8 @@ class AIService {
         if (portfolioData.aportes) {
             const ap = portfolioData.aportes;
             lines.push('\n### Aportes:');
-            lines.push(`- Aporte médio mensal: R$ ${(ap.media_mensal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
-            lines.push(`- Total aportado no ano: R$ ${(ap.total_ano || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            lines.push(`- Aporte médio mensal: R$ ${(Number(ap.media_mensal) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            lines.push(`- Total aportado no ano: R$ ${(Number(ap.total_ano) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
         }
 
         return lines.join('\n');
@@ -130,162 +161,154 @@ class AIService {
     // ==========================================
     // GEMINI
     // ==========================================
-    async _geminiAnalyze(context, strategyText = '', analysisType = 'geral') {
-        const { GoogleGenerativeAI } = require('@google/generative-ai');
-        const genAI = new GoogleGenerativeAI(this._apiKey);
-        const model = genAI.getGenerativeModel({
-            model: 'gemini-2.0-flash',
-            systemInstruction: this._buildSystemPrompt(strategyText)
-        });
+    async _geminiAnalyze(context, strategyText = '', analysisType = 'geral', signal) {
         const prompt = analysisPrompt(context, analysisType);
-        const response = await model.generateContent(prompt);
-        return response.response.text();
+        const response = await this._model.models.generateContent({
+            model: this._modelName,
+            contents: prompt,
+            config: {
+                systemInstruction: this._buildSystemPrompt(strategyText),
+                maxOutputTokens: 4096,
+                abortSignal: signal
+            }
+        });
+        return response.text;
     }
 
-    async _geminiChat(sessionId, message, portfolioData = null, strategyText = '') {
-        if (!this.chatSessions[sessionId]) {
+    async _geminiChat(sessionId, message, portfolioData = null, strategyText = '', signal) {
+        if (!this.chatSessions.has(sessionId)) {
             const context = portfolioData ? this._buildPortfolioContext(portfolioData) : '';
             const history = [];
             if (context) {
                 history.push(
                     { role: 'user', parts: [{ text: `Aqui estão os dados do meu portfólio para contexto:\n\n${context}\n\nPor favor, leve esses dados em consideração em todas as respostas.` }] },
-                    { role: 'model', parts: [{ text: 'Entendido! Analisei todos os dados do seu portfólio e conheço sua estratégia. Estou pronto para ajudar com sugestões personalizadas. 🚀' }] }
+                    { role: 'model', parts: [{ text: 'Entendido! Analisei os dados do seu portfólio e conheço sua estratégia. Estou aqui com você para ajudar com sugestões personalizadas. 🌙' }] }
                 );
             }
-            // For Gemini, system instruction is set on the model, not the session
-            // We re-create the model with strategy context for this session
-            const { GoogleGenerativeAI } = require('@google/generative-ai');
-            const genAI = new GoogleGenerativeAI(this._apiKey);
-            const sessionModel = genAI.getGenerativeModel({
-                model: 'gemini-2.0-flash',
-                systemInstruction: this._buildSystemPrompt(strategyText)
+            history.push(...(this.restoredMessages.get(sessionId) || []).map(m => ({role: m.role === 'user' ? 'user' : 'model', parts: [{text: m.content}]})));
+            const systemInstruction = this._buildSystemPrompt(strategyText);
+            const chat = this._model.chats.create({
+                model: this._modelName,
+                config: {systemInstruction, maxOutputTokens: 4096},
+                history
             });
-            history.push(...(this.restoredMessages[sessionId] || []).map(m => ({role: m.role === 'user' ? 'user' : 'model', parts: [{text: m.content}]})));
-            this.chatSessions[sessionId] = sessionModel.startChat({ history });
+            this.chatSessions.set(sessionId, {chat, systemInstruction});
         }
 
-        const chat = this.chatSessions[sessionId];
-        const response = await chat.sendMessage(message);
-        return response.response.text();
+        const session = this.chatSessions.get(sessionId);
+        // O config por requisição do @google/genai não herda o da sessão:
+        // systemInstruction/maxOutputTokens precisam ser repetidos aqui.
+        const response = await session.chat.sendMessage({
+            message,
+            config: {systemInstruction: session.systemInstruction, maxOutputTokens: 4096, abortSignal: signal}
+        });
+        return response.text;
     }
 
-    async _geminiInferStrategy(context) {
-        const { GoogleGenerativeAI } = require('@google/generative-ai');
-        const genAI = new GoogleGenerativeAI(this._apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-        const prompt = `Com base nos dados de portfólio abaixo, infira em 3-5 frases qual é a estratégia de investimento atual deste investidor. Seja específico, use os dados reais (ativos, metas, proventos). Escreva na terceira pessoa de forma objetiva, como uma memória estratégica para um assistente de IA. Não inclua disclaimers. Responda APENAS com o texto da estratégia, sem títulos.\n\n${context}`;
-        const response = await model.generateContent(prompt);
-        return response.response.text().trim();
-    }
 
     // ==========================================
-    // OPENAI (ChatGPT)
+    // OPENAI-COMPATÍVEIS (ChatGPT, Nvidia NIM/Nemotron, Meta/Muse Spark)
     // ==========================================
-    async _openaiAnalyze(context, strategyText = '', analysisType = 'geral') {
+    async _chatCompletionsAnalyze(context, strategyText = '', analysisType = 'geral', signal) {
         const prompt = analysisPrompt(context, analysisType);
         const response = await this._model.chat.completions.create({
-            model: 'gpt-4o-mini',
+            model: this._modelName,
             messages: [
                 { role: 'system', content: this._buildSystemPrompt(strategyText) },
                 { role: 'user', content: prompt }
             ],
             temperature: 0.7,
-            max_tokens: 4096
-        });
+            [OPENAI_COMPATIBLE_PROVIDERS[this._provider].maxTokensField]: 4096
+        }, {signal});
         return response.choices[0].message.content;
     }
 
-    async _openaiChat(sessionId, message, portfolioData = null, strategyText = '') {
-        if (!this.chatSessions[sessionId]) {
+    async _chatCompletionsChat(sessionId, message, portfolioData = null, strategyText = '', signal) {
+        if (!this.chatSessions.has(sessionId)) {
             const context = portfolioData ? this._buildPortfolioContext(portfolioData) : '';
             const history = [{ role: 'system', content: this._buildSystemPrompt(strategyText) }];
             if (context) {
                 history.push(
                     { role: 'user', content: `Aqui estão os dados do meu portfólio para contexto:\n\n${context}\n\nPor favor, leve esses dados em consideração em todas as respostas.` },
-                    { role: 'assistant', content: 'Entendido! Analisei todos os dados do seu portfólio e conheço sua estratégia. Estou pronto para ajudar. 🚀' }
+                    { role: 'assistant', content: 'Entendido! Analisei os dados do seu portfólio e conheço sua estratégia. Estou aqui com você. 🌙' }
                 );
             }
-            history.push(...(this.restoredMessages[sessionId] || []).map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content})));
-            this.chatSessions[sessionId] = history;
+            history.push(...(this.restoredMessages.get(sessionId) || []).map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content})));
+            this.chatSessions.set(sessionId, history);
         }
 
-        this.chatSessions[sessionId].push({ role: 'user', content: message });
+        const history = this.chatSessions.get(sessionId);
+        history.push({ role: 'user', content: message });
 
         const response = await this._model.chat.completions.create({
-            model: 'gpt-4o-mini',
-            messages: this.chatSessions[sessionId],
+            model: this._modelName,
+            messages: history,
             temperature: 0.7,
-            max_tokens: 4096
-        });
+            [OPENAI_COMPATIBLE_PROVIDERS[this._provider].maxTokensField]: 4096
+        }, {signal});
 
         const reply = response.choices[0].message.content;
-        this.chatSessions[sessionId].push({ role: 'assistant', content: reply });
+        history.push({ role: 'assistant', content: reply });
+        this._trimHistory(history);
         return reply;
     }
 
-    async _openaiInferStrategy(context) {
-        const response = await this._model.chat.completions.create({
-            model: 'gpt-4o-mini',
-            messages: [
-                { role: 'system', content: 'Você é um analista financeiro que sintetiza estratégias de investimento de forma objetiva.' },
-                { role: 'user', content: `Com base nos dados de portfólio abaixo, infira em 3-5 frases qual é a estratégia de investimento atual deste investidor. Seja específico, use os dados reais. Escreva na terceira pessoa de forma objetiva, como uma memória estratégica para um assistente de IA. Não inclua disclaimers. Responda APENAS com o texto da estratégia.\n\n${context}` }
-            ],
-            temperature: 0.5,
-            max_tokens: 512
-        });
-        return response.choices[0].message.content.trim();
-    }
 
     // ==========================================
     // ANTHROPIC (Claude)
     // ==========================================
-    async _anthropicAnalyze(context, strategyText = '', analysisType = 'geral') {
+    async _anthropicAnalyze(context, strategyText = '', analysisType = 'geral', signal) {
         const prompt = analysisPrompt(context, analysisType);
         const response = await this._model.messages.create({
-            model: 'claude-3-5-sonnet-latest',
+            model: this._modelName,
             max_tokens: 4096,
             system: this._buildSystemPrompt(strategyText),
             messages: [{ role: 'user', content: prompt }]
-        });
-        return response.content[0].text;
+        }, {signal});
+        return this._anthropicText(response);
     }
 
-    async _anthropicChat(sessionId, message, portfolioData = null, strategyText = '') {
-        if (!this.chatSessions[sessionId]) {
+    async _anthropicChat(sessionId, message, portfolioData = null, strategyText = '', signal) {
+        if (!this.chatSessions.has(sessionId)) {
             const context = portfolioData ? this._buildPortfolioContext(portfolioData) : '';
             const history = [];
             if (context) {
                 history.push(
                     { role: 'user', content: `Aqui estão os dados do meu portfólio para contexto:\n\n${context}\n\nPor favor, leve esses dados em consideração em todas as respostas.` },
-                    { role: 'assistant', content: 'Entendido! Analisei todos os dados do seu portfólio e conheço sua estratégia. Estou pronto para ajudar. 🚀' }
+                    { role: 'assistant', content: 'Entendido! Analisei os dados do seu portfólio e conheço sua estratégia. Estou aqui com você. 🌙' }
                 );
             }
-            history.push(...(this.restoredMessages[sessionId] || []).map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content})));
-            this.chatSessions[sessionId] = history;
+            history.push(...(this.restoredMessages.get(sessionId) || []).map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content})));
+            this.chatSessions.set(sessionId, history);
         }
 
-        this.chatSessions[sessionId].push({ role: 'user', content: message });
+        const history = this.chatSessions.get(sessionId);
+        history.push({ role: 'user', content: message });
 
         const response = await this._model.messages.create({
-            model: 'claude-3-5-sonnet-latest',
+            model: this._modelName,
             max_tokens: 4096,
             system: this._buildSystemPrompt(strategyText),
-            messages: this.chatSessions[sessionId]
-        });
+            messages: history
+        }, {signal});
 
-        const reply = response.content[0].text;
-        this.chatSessions[sessionId].push({ role: 'assistant', content: reply });
+        const reply = this._anthropicText(response);
+        history.push({ role: 'assistant', content: reply });
+        this._trimHistory(history);
         return reply;
     }
 
-    async _anthropicInferStrategy(context) {
-        const response = await this._model.messages.create({
-            model: 'claude-3-5-sonnet-latest',
-            max_tokens: 512,
-            system: 'Você é um analista financeiro que sintetiza estratégias de investimento de forma objetiva.',
-            messages: [{ role: 'user', content: `Com base nos dados de portfólio abaixo, infira em 3-5 frases qual é a estratégia de investimento atual deste investidor. Seja específico, use os dados reais. Escreva na terceira pessoa de forma objetiva. Não inclua disclaimers. Responda APENAS com o texto da estratégia.\n\n${context}` }]
-        });
-        return response.content[0].text.trim();
+
+    _anthropicText(response) {
+        return (response?.content || []).filter(block => block?.type === 'text').map(block => block.text).join('');
+    }
+
+    _trimHistory(history) {
+        const max = 82;
+        if (history.length <= max) return;
+        const head = history[0]?.role === 'system' ? history.slice(0, 1) : [];
+        const tail = history.slice(-(max - head.length));
+        history.splice(0, history.length, ...head, ...tail);
     }
 
     // ==========================================
@@ -295,101 +318,64 @@ class AIService {
         if (!this.isConfigured()) {
             return { error: 'API key not configured. Acesse as Configurações (⚙️) para configurar.' };
         }
-
-        const context = this._buildPortfolioContext(portfolioData);
-
-        try {
-            let text;
-            const analysisType = portfolioData.analysisType || 'geral';
-            
-            if (this._provider === 'gemini') {
-                text = await this._geminiAnalyze(context, strategyText, analysisType);
-            } else if (this._provider === 'openai') {
-                text = await this._openaiAnalyze(context, strategyText, analysisType);
-            } else if (this._provider === 'anthropic') {
-                text = await this._anthropicAnalyze(context, strategyText, analysisType);
-            } else {
-                return { error: `Provedor '${this._provider}' não suportado.` };
+        let data;
+        try { data = validatePortfolioData(portfolioData || {}); }
+        catch (error) { return {error: error.message}; }
+        const context = this._buildPortfolioContext(data);
+        const analysisType = data.analysisType || 'geral';
+        return this._singleFlight(async signal => {
+            try {
+                let text;
+                if (this._provider === 'gemini') text = await this._geminiAnalyze(context, strategyText, analysisType, signal);
+                else if (OPENAI_COMPATIBLE_PROVIDERS[this._provider]) text = await this._chatCompletionsAnalyze(context, strategyText, analysisType, signal);
+                else if (this._provider === 'anthropic') text = await this._anthropicAnalyze(context, strategyText, analysisType, signal);
+                else return { error: `Provedor '${this._provider}' não suportado.` };
+                return { analysis: String(text || '').slice(0, 100000) };
+            } catch (error) {
+                return this._errorResult(error, 'Sem pressa! Aguarde um minuto. Você atingiu o limite de velocidade da API (Anti-Spam).');
             }
-            return { analysis: text };
-        } catch (e) {
-            const err = String(e);
-            if (err.includes('429') || err.includes('Quota') || err.toLowerCase().includes('rate')) {
-                return { error: 'Sem pressa! Aguarde um minuto. Você atingiu o limite de velocidade da API (Anti-Spam).' };
-            }
-            return { error: err };
-        }
+        });
     }
 
     async chat(sessionId, message, portfolioData = null, strategyText = '') {
         if (!this.isConfigured()) {
             return { error: 'API key not configured. Acesse as Configurações (⚙️) para configurar.' };
         }
-
+        let data;
         try {
-            let text;
-            if (this._provider === 'gemini') {
-                text = await this._geminiChat(sessionId, message, portfolioData, strategyText);
-            } else if (this._provider === 'openai') {
-                text = await this._openaiChat(sessionId, message, portfolioData, strategyText);
-            } else if (this._provider === 'anthropic') {
-                text = await this._anthropicChat(sessionId, message, portfolioData, strategyText);
-            } else {
-                return { error: `Provedor '${this._provider}' não suportado.` };
+            validateSessionId(sessionId);
+            if (typeof message !== 'string' || !message.trim() || message.length > MAX_AI_MESSAGE_LENGTH) throw new Error('Mensagem inválida ou muito longa.');
+            data = validatePortfolioData(portfolioData || {});
+        } catch (error) { return {error: error.message}; }
+        return this._singleFlight(async signal => {
+            try {
+                let text;
+                if (this._provider === 'gemini') text = await this._geminiChat(sessionId, message, data, strategyText, signal);
+                else if (OPENAI_COMPATIBLE_PROVIDERS[this._provider]) text = await this._chatCompletionsChat(sessionId, message, data, strategyText, signal);
+                else if (this._provider === 'anthropic') text = await this._anthropicChat(sessionId, message, data, strategyText, signal);
+                else return { error: `Provedor '${this._provider}' não suportado.` };
+                return { response: String(text || '').slice(0, 100000) };
+            } catch (error) {
+                // A failed turn must not be replayed as if it had succeeded.
+                this.chatSessions.delete(sessionId);
+                return this._errorResult(error, 'Aguarde um minuto! O limite da API pediu uma pausa rápida.');
             }
-            return { response: text };
-        } catch (e) {
-            const err = String(e);
-            if (err.includes('429') || err.includes('Quota') || err.toLowerCase().includes('rate')) {
-                return { error: 'Aguarde um minuto! O limite da API pediu uma pausa rápida.' };
-            }
-            return { error: err };
-        }
-    }
-
-    /**
-     * Infer the user's investment strategy using the AI.
-     * Called only when the portfolio hash changes.
-     */
-    async inferStrategy(portfolioData, strategyText = '') {
-        if (!this.isConfigured()) {
-            return { error: 'API não configurada.' };
-        }
-        const context = this._buildPortfolioContext(portfolioData);
-        try {
-            let text;
-            if (this._provider === 'gemini') {
-                text = await this._geminiInferStrategy(context);
-            } else if (this._provider === 'openai') {
-                text = await this._openaiInferStrategy(context);
-            } else if (this._provider === 'anthropic') {
-                text = await this._anthropicInferStrategy(context);
-            } else {
-                return { error: `Provedor '${this._provider}' não suportado.` };
-            }
-            return { strategy: text };
-        } catch (e) {
-            const err = String(e);
-            if (err.includes('429') || err.includes('Quota') || err.toLowerCase().includes('rate')) {
-                return { error: 'Rate limit atingido ao inferir estratégia.' };
-            }
-            return { error: err };
-        }
+        });
     }
 
     restoreSession(sessionId, messages) {
-        // Rebuild each request with the current portfolio and bounded persisted history.
-        delete this.chatSessions[sessionId];
-        const recent = messages.slice(-40).filter(m => ['user', 'bot'].includes(m.role) && typeof m.content === 'string');
+        validateSessionId(sessionId);
+        this.chatSessions.delete(sessionId);
+        const recent = (Array.isArray(messages) ? messages : []).slice(-40)
+            .filter(m => ['user', 'bot'].includes(m?.role) && typeof m.content === 'string' && m.content.length <= MAX_AI_MESSAGE_LENGTH);
         while (recent.length && recent[0].role !== 'user') recent.shift();
-        this.restoredMessages[sessionId] = recent;
+        this.restoredMessages.set(sessionId, recent);
     }
 
     clearSession(sessionId) {
-        delete this.restoredMessages[sessionId];
-        if (this.chatSessions[sessionId]) {
-            delete this.chatSessions[sessionId];
-        }
+        if (typeof sessionId !== 'string') return;
+        this.restoredMessages.delete(sessionId);
+        this.chatSessions.delete(sessionId);
     }
 }
 

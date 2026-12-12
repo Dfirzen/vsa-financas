@@ -1,20 +1,38 @@
 /**
  * Strategy Service
  * Manages persistent strategic memory for the VSA bot.
- * - Infers the user's investment strategy via AI
- * - Persists strategy locally with versioning
- * - Only re-infers when the portfolio has materially changed (hash comparison)
+ * - Reads a previously saved strategy as optional AI context
+ * - Persists strategy locally with versioning for compatibility
+ * - Inference is not exposed to the renderer; saved text may be stale
  */
 
 const fs = require('fs');
-const { writeJson } = require('./json-store');
+const { writeJson, readJson, quarantineFile, isPlainObject } = require('./json-store');
 const path = require('path');
 const crypto = require('crypto');
 
+const validEntry = e => isPlainObject(e) && typeof e.summary === 'string' && e.summary.length <= 10000 && typeof e.portfolio_hash === 'string' && e.portfolio_hash.length <= 128;
+const validStore = d => isPlainObject(d) && validEntry(d.current) && Array.isArray(d.history) && d.history.length <= 10 && d.history.every(validEntry);
+
+function normalizeEntry(entry) {
+    if (!isPlainObject(entry) || typeof entry.summary !== 'string' || typeof entry.portfolio_hash !== 'string') return null;
+    return {...entry, summary: entry.summary.slice(0, 10000), portfolio_hash: entry.portfolio_hash.slice(0, 128)};
+}
+
+function normalizeStore(data) {
+    if (!isPlainObject(data)) return null;
+    const current = data.current === null ? null : normalizeEntry(data.current);
+    if (data.current !== null && data.current !== undefined && !current) return null;
+    const history = (Array.isArray(data.history) ? data.history : [])
+        .map(normalizeEntry).filter(Boolean).slice(0, 10);
+    return {current, history};
+}
+
 class StrategyService {
-    constructor() {
-        this._dataDir = null;
-        this._strategyFile = null;
+    constructor(dataDir = null) {
+        this._dataDir = dataDir;
+        this._strategyFile = dataDir ? path.join(dataDir, 'strategy.json') : null;
+        if (dataDir) fs.mkdirSync(dataDir, {recursive: true});
     }
 
     _initPaths() {
@@ -77,19 +95,24 @@ class StrategyService {
     loadStrategy() {
         this._initPaths();
         if (!fs.existsSync(this._strategyFile)) return null;
-        try {
-            const raw = fs.readFileSync(this._strategyFile, 'utf-8');
-            return JSON.parse(raw);
-        } catch (e) {
-            console.error('[StrategyService] Error reading strategy.json:', e.message);
+        const result = readJson(this._strategyFile, {fallback: null, validate: isPlainObject, label: 'estratégia salva'});
+        this.lastRecovery = result.recovered ? result : null;
+        if (result.recovered) return null;
+        const normalized = normalizeStore(result.data);
+        if (!normalized) {
+            const quarantinePath = quarantineFile(this._strategyFile);
+            this.lastRecovery = {recovered: true, quarantinePath, error: 'Estratégia salva inválida preservada em quarentena.'};
             return null;
         }
+        if (normalized.current && !validStore(result.data)) writeJson(this._strategyFile, normalized);
+        return normalized.current ? normalized : null;
     }
 
     /**
      * Save a new strategy entry, archiving the previous one (history, max 10).
      */
-    saveStrategy({ summary, portfolioHash, portfolioData, metas }) {
+    saveStrategy({ summary, portfolioHash }) {
+        if (typeof summary !== 'string' || !summary.trim() || summary.length > 10000 || typeof portfolioHash !== 'string' || !portfolioHash || portfolioHash.length > 128) throw new Error('Estratégia inválida.');
         this._initPaths();
         const existing = this.loadStrategy() || {};
         const history = existing.history || [];
@@ -160,4 +183,4 @@ class StrategyService {
 }
 
 const strategyService = new StrategyService();
-module.exports = { strategyService };
+module.exports = { strategyService, StrategyService };

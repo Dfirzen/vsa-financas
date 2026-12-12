@@ -50,3 +50,83 @@
     .topbar-right {justify-content:flex-start;}
     .app-topbar .nav-btn {font-size:.75rem;padding:7px 9px;}
 }
+
+/* Fase 2 frente A: every screen at 1024x700, smaller/larger windows and
+   equivalent zoom/scale (which shrink the CSS viewport the same way).
+   Rules key off the content container, not the window, because the
+   sidebar consumes a fixed slice. No page-level horizontal scroll:
+   wide tables scroll inside their own labelled region instead. */
+/* App shell: html/body nunca rolam (overflow:hidden em styles.css);
+   só .main-content rola na vertical. overflow-x:clip evita rolagem
+   horizontal da página sem criar contêiner de rolagem extra. */
+html, body {max-width:100%;overflow-x:hidden;overflow-x:clip;}
+img, canvas, svg {max-width:100%;}
+.screen, .card, .exec-chart-card, .multi-asset-card {min-width:0;}
+.table-responsive, .exec-table-scroll {max-width:100%;overflow-x:auto;}
+.asset-group-content {overflow-x:auto;}
+.assets-table, .multi-asset-table {min-width:560px;}
+.modal-overlay, .raiox-overlay {padding:16px;box-sizing:border-box;}
+.modal-content {width:min(400px,100%);}
+.config-modal-content {width:min(580px,100%);}
+.modal-content[style] {max-width:100% !important;}
+.raiox-modal {width:min(920px,100%);max-height:calc(100dvh - 32px);}
+.raiox-body {overflow-y:auto;min-height:0;}
+.chat-drawer {width:min(580px,100vw);min-width:0;right:-100vw;}
+.chat-drawer.open {right:0;}
+.config-tabs-bar {flex-wrap:wrap;}
+.config-tab-btn {flex:1 1 120px;min-height:44px;}
+.config-override-add-row, .config-file-input-row, .config-apikey-row,
+.config-theme-cards, .ai-provider-selector {flex-wrap:wrap;}
+.config-override-add-row > *, .config-file-input-row > * {min-width:0;}
+.upload-wrapper {display:flex;flex-wrap:wrap;gap:8px;max-width:100%;}
+.filter-group, .fii-subnav-bar, .assets-section-header, .card-header,
+.exec-chart-header, .goals-hero, .health-hero {flex-wrap:wrap;min-width:0;}
+.fii-subnav-tabs {display:flex;flex-wrap:wrap;gap:6px;}
+.construction-card {flex-wrap:wrap;}
+.construction-card-middle {min-width:min(100%,220px);}
+@container (max-width:1100px) {
+    .charts-row {grid-template-columns:minmax(0,1fr);}
+    .ir-kpi-row {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@container (max-width:900px) {
+    .proventos-layout, .rentab-layout, .simulador-grid {grid-template-columns:minmax(0,1fr);}
+    .proventos-sidebar, .rentab-sidebar {min-width:0;}
+    .asset-group-header {grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));row-gap:8px;}
+    .ir-rules-grid {grid-template-columns:minmax(0,1fr);}
+    .meta-stats-grid.grid-3, .meta-stats-grid.grid-5 {grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));}
+}
+@container (max-width:700px) {
+    .raiox-kpi-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .raiox-magic-top-row {grid-template-columns:minmax(0,1fr);}
+    .health-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@container (max-width:480px) {
+    .raiox-kpi-grid, .ir-kpi-row, .health-kpis {grid-template-columns:minmax(0,1fr);}
+    .card, .exec-kpi-card, .exec-chart-card {padding:16px;}
+}
+@media (max-width:900px) {
+    .chat-conv-panel {width:128px;min-width:112px;}
+}
+@media (max-width:640px) {
+    .app-sidebar {width:168px;min-width:168px;padding:12px 6px;}
+    .main-content {padding:14px;}
+    .app-topbar {padding:10px 14px;}
+    .modal-overlay, .raiox-overlay {padding:8px;}
+    .modal-content, .config-modal-content {max-height:calc(100dvh - 16px);}
+    .config-theme-card, .provider-btn {flex:1 1 100px;}
+    .chat-conv-panel {width:104px;min-width:96px;}
+}
+@media (max-height:560px) {
+    .modal-content, .config-modal-content, .raiox-modal {max-height:calc(100dvh - 16px);}
+    .chat-fab {bottom:16px;}
+}
+/* Grid items must be allowed to shrink below their table's min-content,
+   otherwise the table pushes the whole layout past the viewport. */
+.proventos-layout > *, .rentab-layout > *, .simulador-grid > *,
+.charts-row > *, .exec-charts-row > *, .exec-bottom-row > *,
+.health-grid-main > *, .health-grid-three > *, .dashboard-grid > * {min-width:0;}
+.pat-totals-row {display:flex;flex-wrap:wrap;gap:8px 24px;min-width:0;}
+.pat-totals-row > span {min-width:0;overflow-wrap:anywhere;}
+.vsa-brand {min-width:0;}
+.vsa-subtitle {white-space:normal;overflow-wrap:anywhere;line-height:1.35;}
+.sidebar-header {max-width:100%;}

@@ -5,7 +5,10 @@ const XLSX = require('xlsx');
 const profile = process.env.VSA_TEST_PROFILE;
 if (!profile || !path.basename(profile).startsWith('vsa-smoke-')) throw new Error('An isolated test profile is required.');
 app.setPath('userData', profile);
-BrowserWindow.prototype.show = function () {};
+// Most Electron checks run hidden. The Windows window-controls check needs a
+// real shown window: maximize/minimize state is not observable on a window
+// that was never shown, which is how the GitHub windows-latest job failed.
+if (process.env.VSA_TEST_SHOW_WINDOW !== '1') BrowserWindow.prototype.show = function () {};
 const data = path.join(profile, 'data'), extracts = path.join(profile, 'extracts');
 fs.mkdirSync(data, {recursive:true}); fs.mkdirSync(extracts,{recursive:true});
 const configPath = path.join(data, 'config.json');
@@ -47,5 +50,5 @@ aiService.analyzePortfolio = async (data) => {
     if(app.__analysisFailure)return {error:'Falha temporária de teste. Tente novamente.'};
     return {analysis:'**Análise de teste**<img src="x" onerror="window.injected=true">'};
 };
-aiService.chat = async (id) => ({response:'**Resposta de teste**<img src="x" onerror="window.injected=true"><script>window.injected=true</script> Histórico: ' + (aiService.restoredMessages[id]?.length || 0)});
+aiService.chat = async (id) => ({response:'**Resposta de teste**<img src="x" onerror="window.injected=true"><script>window.injected=true</script> Histórico: ' + (aiService.restoredMessages.get(id)?.length || 0)});
 require('../../main');

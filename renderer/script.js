@@ -7,15 +7,23 @@ document.addEventListener('DOMContentLoaded', () => {
         if (allowed.has(el.dataset.action) && typeof window[el.dataset.action] === 'function') {
             event.stopPropagation();
             Promise.resolve(window[el.dataset.action](el.dataset.arg, el.dataset.second)).catch(error => showConfigToast(error.message));
-        } else if (el.dataset.action === 'show-assets') document.getElementById('assets-list-container')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        } else if (el.dataset.action === 'show-assets') document.getElementById('assets-list-container')?.scrollIntoView({behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start'});
+    });
+    document.addEventListener('click', async event => {
+        const link = event.target.closest('a[href^="https://"]');
+        if (!link) return;
+        event.preventDefault();
+        try { await window.api.openExternal(link.href); }
+        catch (error) { showConfigToast(error.message || 'Link externo não permitido.'); }
     });
     const safeMarkdown = value => DOMPurify.sanitize(marked.parse(String(value ?? '')), {USE_PROFILES: {html: true}, FORBID_TAGS: ['img', 'style', 'form', 'input', 'button'], FORBID_ATTR: ['style']});
-    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
-    const formatReturn = value => Number.isFinite(value) ? value.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '%' : '—';
+    const {escapeHtml, formatCurrency, formatCurrencyOrDash, formatNumber, formatDecimal, formatReturn} = window.VsaFormat;
+    const reducedMotion = () => window.VsaA11y?.reducedMotion() ?? false;
+    const chartTextColor = () => window.VsaA11yCore.chartTextColor(document.body.classList.contains('light-mode'));
     function showDataWarnings(messages) {
         let box = document.getElementById('data-quality-warning');
         if (!box) {
-            box = document.createElement('details'); box.id = 'data-quality-warning';
+            box = document.createElement('details'); box.id = 'data-quality-warning'; box.setAttribute('role', 'alert');
             box.style.cssText = 'margin:12px;padding:12px;border:1px solid #F59E0B;border-radius:8px';
             document.querySelector('main').prepend(box);
         }
@@ -96,118 +104,74 @@ document.addEventListener('DOMContentLoaded', () => {
     const pageTitle = document.getElementById('page-current-title');
     const pageSubtitle = document.getElementById('page-current-subtitle');
 
-    const PAGE_TITLES = {
-        'visao-executiva': { title: 'Visão Executiva', subtitle: 'Cockpit Patrimonial Consolidado' },
-        'saude-carteira': { title: 'Saúde da Carteira', subtitle: 'Concentração, renda e qualidade dos dados' },
-        'visao-geral': { title: 'Fundos Imobiliários', subtitle: 'Construção de Renda Passiva e Proventos (FIIs)' },
-        'screen-acoes': { title: 'Ações', subtitle: 'Carteira de Ações e Empresas Brasileiras' },
-        'screen-etfs': { title: 'ETFs', subtitle: 'Fundos de Índice Nacionais e Globais' },
-        'screen-renda-fixa': { title: 'Renda Fixa', subtitle: 'Tesouro Direto, CDBs e Títulos Públicos' },
-        'screen-cripto': { title: 'Criptomoedas', subtitle: 'Ativos Digitais e Criptoeconomia' },
-        'proventos': { title: 'Proventos de FIIs', subtitle: 'Histórico de Dividendos e Rendimentos Mensais' },
-        'patrimonio': { title: 'Evolução Patrimonial', subtitle: 'Histórico de Aportes e Valor Aplicado' },
-        'rentabilidade': { title: 'Rentabilidade de FIIs', subtitle: 'Performance e Ganho de Capital' },
-        'metas': { title: 'Metas Financeiras', subtitle: 'Planejamento e Independência Financeira' },
-        'analise': { title: 'Análise da Carteira', subtitle: 'Resultados e metas com a Kaguya' },
-        'simulador': { title: 'Simulador de Aportes', subtitle: 'Explore cenários com suas próprias premissas' },
-        'ir-control': { title: 'Imposto de Renda', subtitle: 'Apuração Mensal de Ganhos de Capital e DARF' }
-    };
-
-    const FII_SCREENS = ['visao-geral', 'proventos', 'patrimonio', 'rentabilidade'];
-
+    // Screen titles/active-nav rules live in navigation-core.js (pure, tested).
     function switchScreen(targetId) {
-        if (!targetId) return;
+        const nav = window.VsaNavigation.resolveNavigation(targetId);
+        if (!nav) return;
+        const isFiiScreen = nav.isFiiScreen;
 
-        const isFiiScreen = FII_SCREENS.includes(targetId);
-
-        // Atualiza estado ativo dos botões nav-item
-        navItems.forEach(nav => {
-            const navTarget = nav.getAttribute('data-target');
-            if (isFiiScreen) {
-                if (navTarget === 'visao-geral') {
-                    nav.classList.add('active');
-                } else {
-                    nav.classList.remove('active');
-                }
-            } else {
-                if (navTarget === targetId) {
-                    nav.classList.add('active');
-                } else {
-                    nav.classList.remove('active');
-                }
-            }
+        navItems.forEach(item => {
+            const navTarget = item.getAttribute('data-target');
+            item.classList.toggle('active', navTarget === nav.activeNav);
+            if (navTarget === nav.currentNav) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
         });
 
         // Se estiver em telas de FIIs, mantém o acordeão Meus Investimentos aberto
         const groupInvestElem = document.getElementById('group-meus-investimentos');
-        if (isFiiScreen && groupInvestElem) {
+        if (nav.openInvestmentsGroup && groupInvestElem) {
             groupInvestElem.classList.add('open');
+            document.getElementById('btn-toggle-investimentos')
+                ?.setAttribute('aria-expanded', 'true');
         }
 
-        // Alterna tela
         screens.forEach(screen => screen.classList.remove('active'));
         const targetScreen = document.getElementById(targetId);
-        if (targetScreen) {
-            targetScreen.classList.add('active');
+        if (!targetScreen) return;
+        targetScreen.classList.add('active');
+        // Nova tela começa do topo da área rolável (a janela não rola).
+        document.getElementById('main-content')?.scrollTo({top: 0});
+        if (pageTitle) pageTitle.textContent = nav.title;
+        if (pageSubtitle) pageSubtitle.textContent = nav.subtitle;
+        window.VsaA11y?.announce(nav.announce);
 
-            // Atualiza cabeçalho dinâmico da página
-            if (isFiiScreen) {
-                if (pageTitle) pageTitle.textContent = 'Fundos Imobiliários';
-                if (pageSubtitle) {
-                    const subtitles = {
-                        'visao-geral': 'Resumo da Carteira, Posições e Foco na Construção',
-                        'proventos': 'Proventos Recebidos, Calendário e Histórico de Rendimentos',
-                        'patrimonio': 'Evolução Patrimonial e Histórico de Aportes',
-                        'rentabilidade': 'Rentabilidade Individual e Ganho de Capital por Ativo'
-                    };
-                    pageSubtitle.textContent = subtitles[targetId] || 'Construção de Renda Passiva e Proventos (FIIs)';
-                }
-
-                // Sincroniza todas as sub-barras de FIIs para destacar a aba certa
-                document.querySelectorAll('.fii-tab-btn').forEach(btn => {
-                    if (btn.getAttribute('data-fii-tab') === targetId) {
-                        btn.classList.add('active');
-                    } else {
-                        btn.classList.remove('active');
-                    }
-                });
-
-                // Atualiza visualizações específicas de FIIs caso necessário
-                if (targetId === 'proventos' && typeof renderProventosScreen === 'function') {
-                    renderProventosScreen();
-                } else if (targetId === 'patrimonio' && typeof renderPatrimonioScreen === 'function') {
-                    renderPatrimonioScreen();
-                } else if (targetId === 'rentabilidade' && typeof renderRentabilidadeScreen === 'function') {
-                    renderRentabilidadeScreen();
-                }
-            } else if (PAGE_TITLES[targetId]) {
-                if (pageTitle) pageTitle.textContent = PAGE_TITLES[targetId].title;
-                if (pageSubtitle) pageSubtitle.textContent = PAGE_TITLES[targetId].subtitle;
+        if (isFiiScreen) {
+            // Sincroniza todas as sub-barras de FIIs para destacar a aba certa
+            document.querySelectorAll('.fii-tab-btn').forEach(btn => {
+                const current = btn.getAttribute('data-fii-tab') === targetId;
+                btn.classList.toggle('active', current);
+                if (current) btn.setAttribute('aria-current', 'page');
+                else btn.removeAttribute('aria-current');
+            });
+            if (targetId === 'proventos' && typeof renderProventosScreen === 'function') {
+                renderProventosScreen();
+            } else if (targetId === 'patrimonio' && typeof renderPatrimonioScreen === 'function') {
+                renderPatrimonioScreen();
+            } else if (targetId === 'rentabilidade' && typeof renderRentabilidadeScreen === 'function') {
+                renderRentabilidadeScreen();
             }
+        }
 
-            // Se for visão executiva, re-renderiza para atualizar métricas
-            if (targetId === 'visao-executiva' && typeof renderExecutiveDashboard === 'function') {
-                renderExecutiveDashboard();
-            } else if (targetId === 'screen-acoes' && typeof renderAcoesScreen === 'function') {
-                renderAcoesScreen();
-            } else if (targetId === 'screen-etfs' && typeof renderEtfsScreen === 'function') {
-                renderEtfsScreen();
-            } else if (targetId === 'screen-renda-fixa' && typeof renderRendaFixaScreen === 'function') {
-                renderRendaFixaScreen();
-            } else if (targetId === 'screen-cripto' && typeof renderCriptoScreen === 'function') {
-                renderCriptoScreen();
-            }
+        if (targetId === 'visao-executiva' && typeof renderExecutiveDashboard === 'function') {
+            renderExecutiveDashboard();
+        } else if (targetId === 'screen-acoes' && typeof renderAcoesScreen === 'function') {
+            renderAcoesScreen();
+        } else if (targetId === 'screen-etfs' && typeof renderEtfsScreen === 'function') {
+            renderEtfsScreen();
+        } else if (targetId === 'screen-renda-fixa' && typeof renderRendaFixaScreen === 'function') {
+            renderRendaFixaScreen();
+        } else if (targetId === 'screen-cripto' && typeof renderCriptoScreen === 'function') {
+            renderCriptoScreen();
+        }
 
-            if (targetId === 'analise') window.AnalysisUI?.refresh();
-            if (targetId === 'saude-carteira') window.HealthUI?.render();
+        if (targetId === 'analise') window.AnalysisUI?.refresh();
+        if (targetId === 'saude-carteira') window.HealthUI?.render();
 
-            // Antigravity GSAP Animation
-            if (typeof gsap !== 'undefined') {
-                gsap.fromTo(targetScreen.querySelectorAll('.card, .exec-kpi-card, .exec-chart-card, .chart-container, table, .btn-primary'), 
-                    { y: 25, opacity: 0 }, 
-                    { y: 0, opacity: 1, duration: 0.5, stagger: 0.04, ease: "power3.out", clearProps: "all" }
-                );
-            }
+        if (typeof gsap !== 'undefined' && !reducedMotion()) {
+            gsap.fromTo(targetScreen.querySelectorAll('.card, .exec-kpi-card, .exec-chart-card, .chart-container, table, .btn-primary'),
+                { y: 25, opacity: 0 },
+                { y: 0, opacity: 1, duration: 0.5, stagger: 0.04, ease: "power3.out", clearProps: "all" }
+            );
         }
     }
 
@@ -226,7 +190,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnToggleInvest && groupInvest) {
         btnToggleInvest.addEventListener('click', (e) => {
             e.stopPropagation();
-            groupInvest.classList.toggle('open');
+            const open = groupInvest.classList.toggle('open');
+            btnToggleInvest.setAttribute('aria-expanded', String(open));
         });
     }
 
@@ -256,7 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Antigravity initial load animation
-    if (typeof gsap !== 'undefined') {
+    if (typeof gsap !== 'undefined' && !reducedMotion()) {
         gsap.fromTo('.active .card, .active .chart-container, .active table', 
             { y: 30, opacity: 0 }, 
             { y: 0, opacity: 1, duration: 0.8, stagger: 0.1, ease: "power3.out", clearProps: "all", delay: 0.2 }
@@ -344,6 +309,14 @@ document.addEventListener('DOMContentLoaded', () => {
         return window.AssetClassifier.classify(produtoStr, ticker, overrides);
     }
 
+    // Anchor for calendar income windows: December of a past selected year,
+    // otherwise today. The window always includes zero-payment months.
+    function incomeAnchorDate() {
+        const year = window.globalYear;
+        return year && year !== 'Todos' && +year < new Date().getFullYear()
+            ? new Date(+year, 11, 31) : new Date();
+    }
+
     // ==== CORES POR CLASSE (compartilhado entre donut + patrimônio) ====
     const CLASS_COLORS = {
         'FIIs': '#14B8A6',
@@ -370,7 +343,7 @@ document.addEventListener('DOMContentLoaded', () => {
             Chart.defaults.plugins.datalabels = { display: false };
         }
         Chart.defaults.font.family = "'Inter', sans-serif";
-        Chart.defaults.color = "#9CA3AF";
+        Chart.defaults.color = chartTextColor();
         initCharts();
     }
 
@@ -388,10 +361,10 @@ document.addEventListener('DOMContentLoaded', () => {
             charts.evolution = new Chart(ctxEvolution, {
                 type: 'bar',
                 data: {
-                    labels: ['01/24', '02/24', '03/24', '04/24', '05/24'],
+                    labels: [],
                     datasets: [{
                         label: 'Valor aplicado',
-                        data: [8000, 9500, 10000, 10500, 10960],
+                        data: [],
                         backgroundColor: '#10B981', // Green
                         barThickness: 60
                     }]
@@ -410,7 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             align: 'top',
                             formatter: function (value) {
                                 if (value === 0) return '';
-                                return value.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+                                return formatDecimal(value, 0, 0);
                             },
                             color: function() {
                                 return document.body.classList.contains('light-mode') ? '#111827' : '#F9FAFB';
@@ -423,7 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         y: {
                             grace: '20%',
                             grid: { borderDash: [4, 4], color: getChartGridColor() },
-                            ticks: { callback: function (value) { return value.toLocaleString('pt-BR', { minimumFractionDigits: 2 }); } }
+                            ticks: { callback: function (value) { return formatNumber(value, {minimumFractionDigits: 2}); } }
                         }
                     }
                 }
@@ -435,9 +408,9 @@ document.addEventListener('DOMContentLoaded', () => {
             charts.allocation = new Chart(ctxAllocation, {
                 type: 'doughnut',
                 data: {
-                    labels: ['FIIs', 'Ações', 'Tesouro Direto'],
+                    labels: [],
                     datasets: [{
-                        data: [100, 0, 0],
+                        data: [],
                         backgroundColor: ['#3B82F6', '#6366F1', '#8B5CF6'],
                         borderWidth: 0,
                         hoverOffset: 4
@@ -589,7 +562,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const benchmark = executiveReturnData();
         const retornoGlobalPct = benchmark.portfolio.at(-1) ?? NaN;
-        const money = value => Number.isFinite(value) ? value.toLocaleString('pt-BR', {style:'currency', currency:'BRL'}) : '—';
+        const money = formatCurrencyOrDash;
         const incomeRows = state.yieldTransactions || [];
         const lastIncomeMonth = incomeRows.map(t => t.monthKey).sort().at(-1);
         const lastTrade = (state.investTransactions || []).map(t => t.sortDate).sort().at(-1);
@@ -609,7 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Atualização dos Cards KPIs Executivos
         const elExecPatrimonio = document.getElementById('exec-patrimonio-total');
         if (elExecPatrimonio) {
-            elExecPatrimonio.textContent = totalConsolidado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            elExecPatrimonio.textContent = formatCurrency(totalConsolidado);
         }
 
         const elExecVar = document.getElementById('exec-patrimonio-var');
@@ -634,7 +607,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const elExecLucro = document.getElementById('exec-lucro-total');
         if (elExecLucro) {
-            elExecLucro.textContent = lucroConsolidado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            elExecLucro.textContent = formatCurrency(lucroConsolidado);
             elExecLucro.style.color = lucroConsolidado >= 0 ? '#10B981' : '#EF4444';
         }
 
@@ -795,12 +768,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 scales: {
                     x: {
                         grid: { display: false },
-                        ticks: { color: isLight ? '#64748B' : '#94A3B8' }
+                        ticks: { color: chartTextColor() }
                     },
                     y: {
                         grid: { color: gridColor, borderDash: [4, 4] },
                         ticks: {
-                            color: isLight ? '#64748B' : '#94A3B8',
+                            color: chartTextColor(),
                             callback: function(val) { return val.toFixed(1) + '%'; }
                         }
                     }
@@ -809,7 +782,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const auditBody = document.getElementById('exec-performance-audit');
         if (auditBody) {
-            const money = n => Number.isFinite(n) ? n.toLocaleString('pt-BR', {style:'currency',currency:'BRL'}) : '—';
+            const money = formatCurrencyOrDash;
             auditBody.innerHTML = series.months.map((month, i) => {
                 const a = window.rentabState?.audit?.[month];
                 if (!a) return '';
@@ -830,7 +803,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const labels = ['Fundos Imobiliários (FIIs)', 'Ações', 'ETFs', 'Renda Fixa', 'Cripto'];
         const colors = [CLASS_COLORS.FIIs, CLASS_COLORS['Ações'], CLASS_COLORS.ETFs, CLASS_COLORS['Tesouro Direto'], CLASS_COLORS.Cripto];
         const centerTotal = document.getElementById('exec-donut-total');
-        if (centerTotal) centerTotal.textContent = total.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL', maximumFractionDigits: 0});
+        if (centerTotal) centerTotal.textContent = formatCurrency(total, {maximumFractionDigits: 0});
 
         if (charts.execAlocacao) {
             charts.execAlocacao.destroy();
@@ -861,7 +834,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 const pct = (val / tot) * 100;
                                 return isDemo 
                                     ? ` ${context.label}: ${pct.toFixed(1)}% (Ref.)`
-                                    : ` ${context.label}: ${val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} (${pct.toFixed(1)}%)`;
+                                    : ` ${context.label}: ${formatCurrency(val)} (${pct.toFixed(1)}%)`;
                             }
                         }
                     }
@@ -883,7 +856,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <span class="exec-donut-dot" style="background: ${colors[idx]};"></span>
                                 <span style="color: var(--text-secondary);">${label}</span>
                             </div>
-                            <span class="exec-donut-val">${val.toLocaleString('pt-BR', {style:'currency', currency:'BRL'})} · ${pct.toFixed(1)}%</span>
+                            <span class="exec-donut-val">${formatCurrency(val)} · ${pct.toFixed(1)}%</span>
                         </div>
                     `;
                 }
@@ -1013,7 +986,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const isPos = asset.retorno >= 0;
             const imported = Object.values(categories || {}).map(c => c.ativos?.[asset.ticker]).find(Boolean);
             const income = (window.dashboardState?.yieldTransactions || []).filter(t => t.ticker === asset.ticker).reduce((sum,t) => sum + t.valTotal, 0);
-            const detail = imported ? `<small style="display:block; color:var(--text-secondary); font-weight:400;">Custo importado: ${imported.investedVal.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}<br>Proventos no período: ${income.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</small>` : '';
+            const detail = imported ? `<small style="display:block; color:var(--text-secondary); font-weight:400;">Custo importado: ${formatCurrency(imported.investedVal)}<br>Proventos no período: ${formatCurrency(income)}</small>` : '';
             const badgeColors = {
                 'FII': ['rgba(20, 184, 166, 0.15)', '#2DD4BF'],
                 'Ação': ['rgba(59, 130, 246, 0.15)', '#60A5FA'],
@@ -1026,7 +999,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <tr>
                     <td style="font-weight: 700; color: var(--text-primary);">${escapeHtml(asset.ticker)}</td>
                     <td><span class="sidebar-badge-pro" style="background: ${badgeColor[0]}; color: ${badgeColor[1]};">${asset.classe}</span></td>
-                    <td style="font-weight: 600;">${asset.posicao.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}${detail}</td>
+                    <td style="font-weight: 600;">${formatCurrency(asset.posicao)}${detail}</td>
                     <td style="color: var(--text-secondary);">${peso.toFixed(1)}%</td>
                     <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${asset.retorno.toFixed(2)}%</td>
                 </tr>
@@ -1078,13 +1051,16 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==== AUTO-LOAD EXTRATO LOCAL ====
     async function loadLocalExtrato() {
         try {
-            const files = await window.api.getExtratoFiles();
+            const loaded = await window.api.getExtratoFiles();
+            const files = Array.isArray(loaded) ? loaded : (loaded?.files || []);
+            const folderErrors = Array.isArray(loaded) ? [] : (loaded?.errors || []);
             if (!files || files.length === 0) {
+                if (folderErrors.length) { window.importWarnings = folderErrors; showDataWarnings(folderErrors); }
                 if (window.b3Data?.length > 1) throw new Error('Nenhum extrato encontrado para atualizar os dados existentes.');
                 return;
             }
 
-            const extracts = [], errors = [];
+            const extracts = [], errors = [...folderErrors];
             for (const file of files) {
                 try { extracts.push(readExtract(new Uint8Array(file.buffer))); }
                 catch (error) { errors.push(file.fileName + ': ' + error.message); }
@@ -1094,6 +1070,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const loadedCount = extracts.length;
             const b3Data = PortfolioCore.mergeExtracts(extracts);
             window.b3Data = b3Data;
+            window.b3Extracts = extracts;
             localStorage.removeItem('dismissed_rights_alert'); // Reset alert dismissal on new import/sync
 
             const uploadLabel = document.getElementById('btn-upload-label');
@@ -1117,29 +1094,45 @@ document.addEventListener('DOMContentLoaded', () => {
     const excelUpload = document.getElementById('excel-upload');
     const uploadLabel = document.getElementById('btn-upload-label');
 
+    if (uploadLabel && excelUpload) {
+        uploadLabel.addEventListener('click', () => excelUpload.click());
+    }
     if (excelUpload) {
-        excelUpload.addEventListener('change', function (e) {
-            const file = e.target.files[0];
-            if (!file) return;
-
+        excelUpload.addEventListener('change', async function (e) {
+            const files = [...(e.target.files || [])];
+            if (!files.length) return;
+            const mode = document.getElementById('import-mode')?.value || 'replace';
             uploadLabel.innerHTML = `<span class="icon">⌛</span> Processando...`;
-
-            const reader = new FileReader();
-            reader.onload = async function (evt) {
+            const extracts = [], errors = [];
+            if (files.length > 50) errors.push('Selecione no máximo 50 extratos por vez.');
+            for (const file of files.slice(0, 50)) {
                 try {
-                    const data = new Uint8Array(evt.target.result);
-                    window.b3Data = PortfolioCore.mergeExtracts([readExtract(data)]);
-                    window.importWarnings = [];
-                    localStorage.removeItem('dismissed_rights_alert'); // Reset alert dismissal on new import
-                    await renderDashboards();
-
-                    uploadLabel.innerHTML = `<span class="icon" style="color:#10B981">✔</span> Importado`;
-                } catch (err) {
-                    console.error(err);
-                    uploadLabel.innerHTML = `<span class="icon" style="color:#EF4444">✘</span> Erro`;
+                    if (!/\.xlsx?$/i.test(file.name)) throw new Error('formato não suportado; use .xlsx ou .xls');
+                    if (file.size > 25 * 1024 * 1024) throw new Error('arquivo maior que 25 MB');
+                    extracts.push(readExtract(new Uint8Array(await file.arrayBuffer())));
+                } catch (error) {
+                    errors.push(`${file.name}: ${error.message}`);
                 }
-            };
-            reader.readAsArrayBuffer(file);
+            }
+            try {
+                if (!extracts.length) throw new Error(errors.join(' ') || 'Nenhum extrato válido foi importado.');
+                const previous = mode === 'merge' && Array.isArray(window.b3Extracts) ? window.b3Extracts : [];
+                window.b3Extracts = [...previous, ...extracts];
+                window.b3Data = PortfolioCore.mergeExtracts(window.b3Extracts);
+                window.importWarnings = errors;
+                localStorage.removeItem('dismissed_rights_alert');
+                await renderDashboards();
+                uploadLabel.innerHTML = `<span class="icon" style="color:#10B981">✔</span> ${mode === 'merge' ? 'Mesclado' : 'Importado'} (${extracts.length})`;
+                if (errors.length) showConfigToast(`${errors.length} arquivo(s) não foram importados. Veja os avisos de dados.`);
+            } catch (err) {
+                console.error(err);
+                window.importWarnings = errors.length ? errors : [err.message];
+                showDataWarnings(window.importWarnings);
+                uploadLabel.innerHTML = `<span class="icon" style="color:#EF4444">✘</span> Erro`;
+                showConfigToast(err.message);
+            } finally {
+                e.target.value = '';
+            }
         });
     }
     const btnRefreshQuotes = document.getElementById('btn-refresh-quotes');
@@ -1182,7 +1175,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const rows = window.b3Data;
-        if (!rows || rows.length < 2) return;
+        if (!rows || rows.length < 2) {
+            // Honest empty state: never leave demo/previous financial values.
+            window.dashboardState = null;
+            for (const id of ['val-patrimonio','val-investido','val-lucro','val-ganho-cap','val-div-total','val-prov-12m','val-prov-total','val-patrimonio-var','val-var-percent','val-var-abs','val-rentab']) {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '—';
+            }
+            if (charts.evolution) { charts.evolution.data.labels = []; charts.evolution.data.datasets = []; charts.evolution.update(); }
+            if (charts.allocation) { charts.allocation.data.labels = []; charts.allocation.data.datasets[0].data = []; charts.allocation.update(); }
+            const container = document.getElementById('assets-list-container');
+            if (container) container.innerHTML = '<p style="color: var(--text-tertiary); padding: 16px;">Nenhum extrato importado ainda. Importe a movimentação da B3 para ver sua carteira.</p>';
+            const count = document.getElementById('total-assets-count');
+            if (count) count.textContent = '(0)';
+            return;
+        }
 
         const ledger = PortfolioCore.account(rows,
             (product, ticker) => classifyAsset(product, ticker, window.appConfig?.asset_class_overrides || {}),
@@ -1201,7 +1208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (globalYearFilter && allYearsSet.size > 0) {
             // Apenas repopula se as opções estiverem vazias ou diferentes, para evitar flicker
             const sortedYears = Array.from(allYearsSet).sort((a, b) => b.localeCompare(a));
-            const shouldRepopulate = globalYearFilter.options.length <= 1; // tem vazio ou só todos
+            const shouldRepopulate = true;
             
             if (shouldRepopulate) {
                 globalYearFilter.innerHTML = '<option value="Todos">Todos os Anos</option>';
@@ -1305,19 +1312,34 @@ document.addEventListener('DOMContentLoaded', () => {
         const lucroTotal = proventosTotais + ganhoCapital + ledger.realizedGain;
         showDataWarnings(warnings);
 
-        document.getElementById('val-patrimonio').textContent = currentPatrimonioReal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        document.getElementById('val-investido').textContent = totalPatrimonio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('val-patrimonio').textContent = formatCurrency(currentPatrimonioReal);
+        document.getElementById('val-investido').textContent = formatCurrency(totalPatrimonio);
 
-        document.getElementById('val-lucro').textContent = lucroTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('val-lucro').textContent = formatCurrency(lucroTotal);
 
         const isPos = ganhoCapital >= 0;
         const capEl = document.getElementById('val-ganho-cap');
-        capEl.textContent = ganhoCapital.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + (isPos ? " ↗" : " ↘");
+        capEl.textContent = formatCurrency(ganhoCapital) + (isPos ? " ↗" : " ↘");
         capEl.style.color = isPos ? "var(--primary-color)" : "var(--danger-color)";
 
-        document.getElementById('val-div-total').textContent = proventosTotais.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        document.getElementById('val-prov-12m').textContent = proventosTotais.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        document.getElementById('val-prov-total').textContent = proventosTotais.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const fiiIncome12m = IncomeCore.summarizeIncome(ledger.allYields, {assetClass: 'FIIs', endDate: incomeAnchorDate()});
+        const fiiIncomeTotal = ledger.allYields.filter(t => t.assetClass === 'FIIs').reduce((sum, t) => sum + t.valTotal, 0);
+        document.getElementById('val-div-total').textContent = formatCurrency(fiiIncomeTotal);
+        document.getElementById('val-prov-12m').textContent = formatCurrency(fiiIncome12m.total);
+        document.getElementById('val-prov-total').textContent = formatCurrency(fiiIncomeTotal);
+        const fiiCategory = categories.FIIs || {total: 0, investedTotal: 0};
+        const fiiVariation = fiiCategory.investedTotal > 0 ? (fiiCategory.total / fiiCategory.investedTotal - 1) * 100 : NaN;
+        for (const id of ['val-patrimonio-var', 'val-var-percent']) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.textContent = Number.isFinite(fiiVariation) ? `${fiiVariation >= 0 ? '+' : ''}${fiiVariation.toFixed(2)}% ${fiiVariation >= 0 ? '▴' : '▾'}` : '—';
+                el.className = `badge-trend ${fiiVariation >= 0 ? 'positive' : 'negative'}`;
+            }
+        }
+        const varAbsEl = document.getElementById('val-var-abs');
+        if (varAbsEl) varAbsEl.textContent = formatCurrency((fiiCategory.total - fiiCategory.investedTotal));
+        const rentabEl = document.getElementById('val-rentab');
+        if (rentabEl) rentabEl.textContent = '—';
 
         // Armazena dados no estado global para filtro dinâmico
         window.dashboardState = {
@@ -1328,6 +1350,7 @@ document.addEventListener('DOMContentLoaded', () => {
             monthlyInvestments: monthlyInvestments,
             monthlyYields: monthlyYields,
             yieldTransactions: yieldTransactions,
+            capitalReturnTransactions: ledger.capitalReturnTransactions || [],
             investTransactions: investTransactions,
             proventosTotais: proventosTotais,
             quoteStatuses: quoteStatuses
@@ -1352,7 +1375,7 @@ document.addEventListener('DOMContentLoaded', () => {
         restoreSavedAssetsView();
 
         // ---- INTEGRAÇÃO DIRETA COM AS METAS ----
-        // Reload metas after B3 data is available so applyB3DataToMetas() calculates values
+        // Reload metas after B3 data is available so values are recalculated
         loadMetas();
 
         // Renderiza telas multi-ativos
@@ -1404,6 +1427,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         updateSelectOptions(evolFilter, activeCategories);
         updateSelectOptions(allocFilter, activeCategories);
+        updateSelectOptions(document.getElementById('rentab-type-filter'), activeCategories);
 
         // Filtros de Proventos
         const provTypeFilter = document.getElementById('prov-filter-tipo');
@@ -1470,7 +1494,8 @@ document.addEventListener('DOMContentLoaded', () => {
         
         if (charts.evolution) {
             const allMonthsSet = new Set([...Object.keys(monthlyInvestments), ...Object.keys(monthlyYields)]);
-            const sortedKeys = Array.from(allMonthsSet).sort();
+            const allSortedKeys = Array.from(allMonthsSet).sort();
+            const sortedKeys = document.getElementById('evol_time')?.value === '12' ? allSortedKeys.slice(-12) : allSortedKeys;
             const evolLabels = [];
             const evolInvestments = [];
             const evolYields = [];
@@ -1521,6 +1546,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!window.filtersAttached) {
         document.getElementById('evol_type_filter')?.addEventListener('change', updateFilteredCharts);
+        document.getElementById('evol_time')?.addEventListener('change', updateFilteredCharts);
         document.getElementById('alloc_type_filter')?.addEventListener('change', updateFilteredCharts);
 
         // Event Listeners para Proventos
@@ -1564,7 +1590,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const grouped = FiiSegments.group(categories.FIIs || {}, window.appConfig?.fii_segment_overrides || {});
         categories = grouped.categories;
-        globalTotal = grouped.total;
+        // "% da carteira" uses the whole imported portfolio as denominator,
+        // not only the FII total.
+        const portfolioTotal = globalTotal;
 
         let totalAssetsCount = 0;
         let totalRightsTickers = 0;
@@ -1587,20 +1615,29 @@ document.addEventListener('DOMContentLoaded', () => {
             const header = clone.querySelector('.asset-group-header');
 
             clone.querySelector('.qtty').textContent = activeKeys.length;
-            clone.querySelector('.total-val').textContent = cat.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            clone.querySelector('.total-val').textContent = formatCurrency(cat.total);
 
-            const pctCarteira = globalTotal > 0 ? ((cat.total / globalTotal) * 100).toFixed(0) : 0;
-            clone.querySelector('.part-pct').textContent = `${pctCarteira}% dos FIIs`;
+            const pctCarteira = portfolioTotal > 0 ? ((cat.total / portfolioTotal) * 100).toFixed(1) : null;
+            clone.querySelector('.part-pct').textContent = pctCarteira === null ? '—' : `${pctCarteira}% da carteira`;
+            const groupVariation = cat.investedTotal > 0 ? (cat.total / cat.investedTotal - 1) * 100 : NaN;
+            const varEl = clone.querySelector('.var-pct');
+            if (varEl) {
+                varEl.textContent = Number.isFinite(groupVariation)
+                    ? `${groupVariation >= 0 ? '+' : ''}${groupVariation.toFixed(2)}% ${groupVariation >= 0 ? '▴' : '▾'}` : '—';
+                varEl.className = `group-stat-val var-pct ${groupVariation >= 0 ? 'positive' : 'negative'}`;
+            }
 
+            header.setAttribute('aria-label', `Grupo ${catName}, ${activeKeys.length} ativo(s)`);
             header.addEventListener('click', () => {
                 const isExpanded = groupDiv.classList.contains('expanded');
+                header.setAttribute('aria-expanded', String(!isExpanded));
                 const content = groupDiv.querySelector('.asset-group-content');
                 const tbodyRows = groupDiv.querySelectorAll('.table-body tr');
 
                 if (!isExpanded) {
                     // Abrir
                     groupDiv.classList.add('expanded');
-                    if (typeof gsap !== 'undefined') {
+                    if (typeof gsap !== 'undefined' && !reducedMotion()) {
                         gsap.fromTo(content, 
                             { height: 0, opacity: 0 }, 
                             { height: "auto", opacity: 1, duration: 0.5, ease: "power3.out" }
@@ -1615,7 +1652,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 } else {
                     // Fechar
-                    if (typeof gsap !== 'undefined') {
+                    if (typeof gsap !== 'undefined' && !reducedMotion()) {
                         gsap.to(content, { 
                             height: 0, opacity: 0, duration: 0.4, ease: "power3.in", 
                             onComplete: () => {
@@ -1633,61 +1670,39 @@ document.addEventListener('DOMContentLoaded', () => {
             // Populate Table
             const tbody = clone.querySelector('.table-body');
             if (activeKeys.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color: var(--text-tertiary)">Nenhum ativo nesta categoria.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-tertiary)">Nenhum ativo nesta categoria.</td></tr>`;
             } else {
                 activeKeys.forEach(ticker => {
                     const ativo = cat.ativos[ticker];
-                    const avgPrice = ativo.quant > 0 ? ((ativo.investedVal !== undefined ? ativo.investedVal : ativo.totalVal) / ativo.quant) : 0;
+                    const costKnown = ativo.costKnown !== false;
+                    const avgPrice = costKnown && ativo.quant > 0 ? ((ativo.investedVal !== undefined ? ativo.investedVal : ativo.totalVal) / ativo.quant) : 0;
                     const currentPrice = ativo.currentPrice || avgPrice;
 
                     const isPos = currentPrice >= avgPrice;
-                    const pctDiff = avgPrice > 0 ? ((currentPrice / avgPrice) - 1) * 100 : 0;
+                    const pctDiff = avgPrice > 0 && !ativo.quoteUnavailable ? ((currentPrice / avgPrice) - 1) * 100 : NaN;
 
-                    // Cálculo do Número Mágico (Preço Atual / Rendimento Mensal Médio por cota, ultimos 12 meses)
-                    let magicNumberText = "-";
-                    if (window.dashboardState && window.dashboardState.yieldTransactions) {
-                        const yieldsForAsset = window.dashboardState.yieldTransactions.filter(t => t.ticker === ticker);
-                        if (yieldsForAsset.length > 0 && currentPrice > 0) {
-                            let monthlyMap = {};
-                            yieldsForAsset.forEach(t => {
-                                if (t.quant > 0) {
-                                    if (!monthlyMap[t.monthKey]) monthlyMap[t.monthKey] = [];
-                                    monthlyMap[t.monthKey].push(t.valTotal / t.quant);
-                                }
-                            });
-                            let months = Object.keys(monthlyMap).sort().slice(-12); // Pega os últimos 12 meses registrados
-                            if (months.length > 0) {
-                                let sumAvg = 0;
-                                months.forEach(m => {
-                                    // Média de pagamentos no mesmo mês (caso haja > 1)
-                                    sumAvg += monthlyMap[m].reduce((a, b) => a + b, 0) / monthlyMap[m].length;
-                                });
-                                let avgMonthYield = sumAvg / months.length;
-                                if (avgMonthYield > 0) {
-                                    let mgNum = Math.ceil(currentPrice / avgMonthYield);
-                                    magicNumberText = mgNum.toString();
-                                }
-                            }
-                        }
-                    }
+                    // Número Mágico: janela de 12 meses corridos, somando
+                    // pagamentos do mesmo mês e dividindo por 12.
+                    const magic = IncomeCore.perQuotaIncome(
+                        window.dashboardState?.allYields || [],
+                        {ticker, endDate: incomeAnchorDate(), currentPrice});
+                    const magicNumberText = magic.magicNumber > 0 ? formatNumber(magic.magicNumber) : '-';
 
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
                         <td>
                             <div class="asset-table-ticker">
                                 <div class="asset-table-icon">🏢</div>
-                                <span class="raiox-ticker-link" data-action="openRaioXModal" data-arg="${escapeHtml(ticker)}">${ticker}</span>
+                                <button type="button" class="raiox-ticker-link" data-action="openRaioXModal" data-arg="${escapeHtml(ticker)}" aria-label="Abrir Raio-X de ${escapeHtml(ticker)}">${escapeHtml(ticker)}</button>
                             </div>
                         </td>
-                        <td>${ativo.quant.toLocaleString('pt-BR')}</td>
+                        <td>${formatNumber(ativo.quant)}</td>
                         <td><span style="font-weight:600; color:var(--text-primary);">${magicNumberText}</span></td>
-                        <td>${avgPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                        <td>${currentPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} <span style="font-size: 0.6rem; color: var(--text-tertiary)">✍️</span></td>
-                        <td><span class="badge-trend ${isPos ? 'positive' : 'negative'}">${pctDiff > 0 ? '+' : ''}${pctDiff.toFixed(2)}% ${isPos ? '▴' : '▾'}</span></td>
-                        <td>${ativo.totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} ${isPos ? '↗' : '↘'}</td>
-                        <td>${globalTotal > 0 ? ((ativo.totalVal / globalTotal) * 100).toFixed(2) : 0}%</td>
-                        <td>6,25%</td>
-                        <td><span class="buy-badge">⊗ Não</span></td>
+                        <td>${avgPrice > 0 ? formatCurrency(avgPrice) : '—'}</td>
+                        <td>${formatCurrency(currentPrice)} <span style="font-size: 0.6rem; color: var(--text-tertiary)">✍️</span></td>
+                        <td>${Number.isFinite(pctDiff) ? `<span class="badge-trend ${isPos ? 'positive' : 'negative'}">${pctDiff > 0 ? '+' : ''}${pctDiff.toFixed(2)}% ${isPos ? '▴' : '▾'}</span>` : '—'}</td>
+                        <td>${formatCurrency(ativo.totalVal)} ${isPos ? '↗' : '↘'}</td>
+                        <td>${portfolioTotal > 0 ? ((ativo.totalVal / portfolioTotal) * 100).toFixed(2) + '%' : '—'}</td>
                     `;
                     tbody.appendChild(tr);
                 });
@@ -1732,12 +1747,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     sHtml += `
                         <tr>
                             <td>
-                                <div class="asset-table-ticker" style="cursor: pointer" data-action="openRaioXModal" data-arg="${escapeHtml(ticker)}" data-second="${escapeHtml(ativo.type)}">
-                                    <span style="font-weight: 600; color: var(--text-primary); text-decoration: underline dotted;">${ticker}</span>
-                                </div>
+                                <button type="button" class="raiox-ticker-link" data-action="openRaioXModal" data-arg="${escapeHtml(ticker)}" data-second="${escapeHtml(ativo.type)}" aria-label="Abrir Raio-X de ${escapeHtml(ticker)}" style="font-weight: 600; text-decoration: underline dotted;">${escapeHtml(ticker)}</button>
                             </td>
                             <td><span class="${badgeClass}" title="${tooltip}">${ativo.typeLabel}</span></td>
-                            <td>${ativo.quant.toLocaleString('pt-BR')}</td>
+                            <td>${formatNumber(ativo.quant)}</td>
                             <td>${ativo.expiration || '-'}</td>
                         </tr>
                     `;
@@ -1753,16 +1766,27 @@ document.addEventListener('DOMContentLoaded', () => {
         let assetsCountText = `(${totalAssetsCount})`;
         if (totalRightsTickers > 0) {
             assetsCountText += ` · ${totalRightsTickers} direito(s) pendente(s)`;
-            if (typeof showProactiveAlert === 'function') {
-                showProactiveAlert(totalRightsTickers);
-            }
+            showProactiveAlert(totalRightsTickers);
         } else {
-            if (typeof hideProactiveAlert === 'function') {
-                hideProactiveAlert();
-            }
+            hideProactiveAlert();
         }
         document.getElementById('total-assets-count').textContent = assetsCountText;
     }
+
+    function showProactiveAlert(count) {
+        const alertBox = document.getElementById('proactive-rights-alert');
+        const text = document.getElementById('proactive-rights-text');
+        if (!alertBox || localStorage.getItem('dismissed_rights_alert') === '1') return;
+        if (text) text.textContent = `Você possui ${count} direito(s) de subscrição na carteira. Verifique os prazos de vencimento na sua corretora.`;
+        alertBox.classList.remove('hidden');
+    }
+    function hideProactiveAlert() {
+        document.getElementById('proactive-rights-alert')?.classList.add('hidden');
+    }
+    document.getElementById('btn-dismiss-rights')?.addEventListener('click', () => {
+        localStorage.setItem('dismissed_rights_alert', '1');
+        hideProactiveAlert();
+    });
 
     function renderProventosScreen() {
         if (!window.dashboardState) return;
@@ -1782,31 +1806,24 @@ document.addEventListener('DOMContentLoaded', () => {
         let sidebarTxs = [...txs];
         
         const sidebarTotal = sidebarTxs.reduce((acc, t) => acc + t.valTotal, 0);
-        document.getElementById('prov-total-carteira').textContent = sidebarTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('prov-total-carteira').textContent = formatCurrency(sidebarTotal);
         const contextLabel = filters.selectedTicker && filters.selectedTicker !== 'Todos' ? filters.selectedTicker : 'Todos os fundos';
         const totalLabel = document.getElementById('prov-total-label');
         if (totalLabel) totalLabel.textContent = filters.selectedTicker && filters.selectedTicker !== 'Todos' ? `Total do ${filters.selectedTicker}` : 'Total da carteira';
         const histContext = document.getElementById('prov-hist-context');
         if (histContext) histContext.textContent = contextLabel;
         
-        // Identifica meses consolidados para extrair os últimos 12 meses
-        const monthKeys = [...new Set(txs.map(t => t.monthKey))].sort((a,b) => b.localeCompare(a));
-        const last12Keys = monthKeys.slice(0, 12);
-        
-        let total12m = 0;
-        let yieldsByAsset = {};
-        
-        txs.forEach(t => {
-            if (last12Keys.includes(t.monthKey)) {
-                total12m += t.valTotal;
-                if (!yieldsByAsset[t.ticker]) yieldsByAsset[t.ticker] = 0;
-                yieldsByAsset[t.ticker] += t.valTotal;
-            }
-        });
-        
-        const media12m = last12Keys.length > 0 ? (total12m / last12Keys.length) : 0;
-        document.getElementById('prov-total-12m').textContent = total12m.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        document.getElementById('prov-media-12m').textContent = media12m.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        // Últimos 12 meses corridos (com zeros), a partir de todo o histórico
+        // importado e respeitando os filtros de classe/ticker da tela.
+        const allIncome = (window.dashboardState.allYields || yieldTransactions)
+            .filter(t => (filters.selectedType === 'Todos' || t.assetClass === filters.selectedType) &&
+                         (!filters.selectedTicker || filters.selectedTicker === 'Todos' || t.ticker === filters.selectedTicker));
+        const income12m = IncomeCore.summarizeIncome(allIncome, {endDate: incomeAnchorDate()});
+        const total12m = income12m.total;
+        const yieldsByAsset = income12m.byTicker;
+        const media12m = income12m.monthlyAverage;
+        document.getElementById('prov-total-12m').textContent = formatCurrency(total12m);
+        document.getElementById('prov-media-12m').textContent = formatCurrency(media12m);
         
         // Donut Chart - Distribuição em 12 meses
         const donutCtx = document.getElementById('proventosDonutChart');
@@ -1865,8 +1882,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const barDataArr = Object.values(grouping).sort((a,b) => a.sortString.localeCompare(b.sortString));
-        // Se mensal, mostra últimos 12. Se anual, mostra todos os anos.
-        const limitedBarData = filters.viewType === 'Mensal' ? barDataArr.slice(-12) : barDataArr;
+        // Mensal: últimos 12 meses corridos, incluindo meses sem recebimento.
+        // Anual: todos os anos com histórico.
+        const limitedBarData = filters.viewType === 'Mensal'
+            ? income12m.months.map(m => ({label: `${m.key.slice(4)}/${m.key.slice(0, 4)}`, val: m.total}))
+            : barDataArr;
 
         const barLabels = limitedBarData.map(i => i.label);
         const barValues = limitedBarData.map(i => i.val);
@@ -1886,8 +1906,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                     options: { 
                         responsive: true, maintainAspectRatio: false,
-                        plugins: { legend: { display: false }, datalabels: { display: true, anchor: 'end', align: 'top', color: '#E2E8F0', formatter: (val) => val > 0 ? val.toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2}) : '' } },
-                        scales: { x: { grid: { display: false } }, y: { grace: '15%', grid: { borderDash: [4,4], color: getChartGridColor() }, ticks: { callback: v => v.toLocaleString('pt-BR') } } }
+                        plugins: { legend: { display: false }, datalabels: { display: true, anchor: 'end', align: 'top', color: '#E2E8F0', formatter: (val) => val > 0 ? formatDecimal(val, 2, 2) : '' } },
+                        scales: { x: { grid: { display: false } }, y: { grace: '15%', grid: { borderDash: [4,4], color: getChartGridColor() }, ticks: { callback: v => formatNumber(v) } } }
                     }
                 });
             }
@@ -1911,19 +1931,19 @@ document.addEventListener('DOMContentLoaded', () => {
                         yTotal += t.valTotal;
                     });
                     superTotal += yTotal;
-                    let mStr = mSums.map(v => `<td>${v > 0 ? v.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) : '0,00'}</td>`).join('');
+                    let mStr = mSums.map(v => `<td>${v > 0 ? formatDecimal(v, 2, 2) : '0,00'}</td>`).join('');
                     let yAvg = yTotal / 12; // média crua dividindo por 12 (mesmo com meses zerados)
                     histTbody.innerHTML += `<tr>
                         <td style="font-weight:bold; color:var(--text-primary);">${y}</td>
                         ${mStr}
-                        <td style="color:var(--text-secondary)">${yAvg.toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2})}</td>
-                        <td style="font-weight:bold; color:var(--text-primary);">${yTotal.toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+                        <td style="color:var(--text-secondary)">${formatDecimal(yAvg, 2, 2)}</td>
+                        <td style="font-weight:bold; color:var(--text-primary);">${formatDecimal(yTotal, 2, 2)}</td>
                     </tr>`;
                 });
             } else {
                 histTbody.innerHTML = `<tr><td colspan="15" style="text-align:center; padding: 20px;">Nenhum histórico encontrado.</td></tr>`;
             }
-            document.getElementById('prov-hist-total').textContent = superTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            document.getElementById('prov-hist-total').textContent = formatCurrency(superTotal);
         }
         
         // ----- Lista Detalhada "Meus Proventos" -----
@@ -1942,8 +1962,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Monta tabela inicialmente com "..." na coluna Próx. Pagto para FIIs
                 const visibleTxs = filters.showAll ? txs : txs.slice(0, 20);
                 visibleTxs.forEach(t => {
-                    let divValStr = t.quant > 0 ? (t.valTotal / t.quant).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : '-';
-                    let qStr = t.quant > 0 ? t.quant.toLocaleString('pt-BR') : '-';
+                    let divValStr = t.quant > 0 ? formatCurrency((t.valTotal / t.quant)) : '-';
+                    let qStr = t.quant > 0 ? formatNumber(t.quant) : '-';
                     const cleanTicker = t.ticker.replace(/\.SA$/i, '').toUpperCase();
                     const isFii = t.assetClass === 'FIIs' || /^[A-Z]{4}11$/i.test(t.ticker);
 
@@ -1951,7 +1971,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <td>
                             <div class="asset-table-ticker">
                                 <div class="asset-table-icon" style="width:24px; height:24px; font-size:12px;">📊</div>
-                                <span class="raiox-ticker-link" data-action="openRaioXModal" data-arg="${escapeHtml(t.ticker)}">${t.ticker}</span>
+                                <button type="button" class="raiox-ticker-link" data-action="openRaioXModal" data-arg="${escapeHtml(t.ticker)}" aria-label="Abrir Raio-X de ${escapeHtml(t.ticker)}">${escapeHtml(t.ticker)}</button>
                             </div>
                         </td>
                         <td><span class="div-type-badge">${t.assetClass || '-'}</span></td>
@@ -1962,11 +1982,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         <td class="next-pagto-cell" data-ticker="${cleanTicker}" style="color:var(--text-tertiary); font-size:0.85rem;">${isFii ? '<span class="next-pagto-loading">...</span>' : '—'}</td>
                         <td>${qStr}</td>
                         <td>${divValStr}</td>
-                        <td style="font-weight:600; color:var(--text-primary)">${t.valTotal.toLocaleString('pt-BR', {style:'currency',currency:'BRL'})}</td>
+                        <td style="font-weight:600; color:var(--text-primary)">${formatCurrency(t.valTotal)}</td>
                     </tr>`;
                 });
 
-                document.getElementById('prov-list-total').textContent = lTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                document.getElementById('prov-list-total').textContent = formatCurrency(lTotal);
                 const listToggle = document.getElementById('prov-list-toggle');
                 if (listToggle) {
                     listToggle.classList.toggle('hidden', txs.length <= 20);
@@ -2002,7 +2022,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             } else {
                 listTbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding: 20px;">Nenhum provento recebido ainda.</td></tr>`;
-                document.getElementById('prov-list-total').textContent = lTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                document.getElementById('prov-list-total').textContent = formatCurrency(lTotal);
                 document.getElementById('prov-list-toggle')?.classList.add('hidden');
             }
         }
@@ -2060,35 +2080,38 @@ document.addEventListener('DOMContentLoaded', () => {
         renderRentabKPIs(monthlyReturns, rentabIndicesCache);
         renderRentabTable(monthlyReturns);
         renderRentabIndividual(investTransactions, rentabMonthlyPricesCache, categories);
+        renderPatrimonioScreen();
         renderExecutiveDashboard();
     }
 
-    function generateMonthRange(startKey, endKey) {
-        // startKey/endKey format: YYYYMM
-        const months = [];
-        let year = parseInt(startKey.substring(0, 4));
-        let month = parseInt(startKey.substring(4, 6));
-        const endYear = parseInt(endKey.substring(0, 4));
-        const endMonth = parseInt(endKey.substring(4, 6));
-
-        while (year < endYear || (year === endYear && month <= endMonth)) {
-            months.push(`${year}${String(month).padStart(2, '0')}`);
-            month++;
-            if (month > 12) { month = 1; year++; }
-        }
-        return months;
-    }
-
-    function calculateTWR(investTxs, monthlyPrices, categories, audit = null) {
+    function calculateTWR(investTxs, monthlyPrices, categories, audit = null, income = null) {
         const end = window.globalYear && window.globalYear !== 'Todos' && +window.globalYear < new Date().getFullYear()
             ? new Date(+window.globalYear, 11, 31) : new Date();
-        const returns = PortfolioCore.monthlyReturns(investTxs, monthlyPrices, window.dashboardState?.allYields || [], end, audit);
+        const returns = PortfolioCore.monthlyReturns(investTxs, monthlyPrices, income || [...(window.dashboardState?.allYields || []), ...(window.dashboardState?.capitalReturnTransactions || [])], end, audit);
         if (window.dashboardState?.invalidHistory) Object.keys(returns).forEach(m => { returns[m] = NaN; if (audit?.[m]) audit[m].monthlyReturn = NaN; });
         return returns;
     }
 
+    function rentabFilteredReturns() {
+        if (!window.rentabState || !window.dashboardState) return {};
+        const type = document.getElementById('rentab-type-filter')?.value || 'Todos';
+        if (type === 'Todos') return window.rentabState.monthlyReturns;
+        const txs = (window.dashboardState.investTransactions || []).filter(t => t.assetClass === type);
+        const income = [...(window.dashboardState.allYields || []), ...(window.dashboardState.capitalReturnTransactions || [])]
+            .filter(t => t.assetClass === type);
+        return calculateTWR(txs, window.rentabState.monthlyPrices || {}, window.dashboardState.categories, null, income);
+    }
+    function updateRentabChartFromFilters() {
+        if (!window.rentabState) return;
+        renderRentabChart(rentabFilteredReturns(), window.rentabState.indices || {});
+    }
+    document.getElementById('rentab-period-filter')?.addEventListener('change', updateRentabChartFromFilters);
+    document.getElementById('rentab-type-filter')?.addEventListener('change', updateRentabChartFromFilters);
+
     function renderRentabChart(monthlyReturns, indices) {
-        const sortedMonths = Object.keys(monthlyReturns).sort();
+        const period = document.getElementById('rentab-period-filter')?.value || 'inicio';
+        const allMonths = Object.keys(monthlyReturns).sort();
+        const sortedMonths = period === 'inicio' ? allMonths : allMonths.slice(-Number(period.replace('m', '')));
         if (sortedMonths.length === 0) return;
 
         // Build cumulative returns for portfolio
@@ -2184,12 +2207,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     scales: {
                         x: {
                             grid: { display: false },
-                            ticks: { color: '#64748B', font: { size: 11 } }
+                            ticks: { color: chartTextColor(), font: { size: 11 } }
                         },
                         y: {
                             grid: { borderDash: [4, 4], color: getChartGridColor() },
                             ticks: {
-                                color: '#64748B',
+                                color: chartTextColor(),
                                 callback: v => v.toFixed(2)
                             }
                         }
@@ -2209,6 +2232,12 @@ document.addEventListener('DOMContentLoaded', () => {
             totalProduct *= (1 + (monthlyReturns[m] ?? NaN) / 100);
         });
         const totalReturn = (totalProduct - 1) * 100;
+        const dashboardRentab = document.getElementById('val-rentab');
+        if (dashboardRentab) {
+            dashboardRentab.textContent = formatReturn(totalReturn);
+            dashboardRentab.className = `kpi-value ${totalReturn >= 0 ? 'positive' : 'negative'}`;
+            dashboardRentab.style.fontSize = '1.25rem';
+        }
 
         // Last 12 months
         const last12 = sortedMonths.slice(-12);
@@ -2248,12 +2277,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 trendIcon.className = `rentab-trend-icon ${value >= 0 ? 'positive' : 'negative'}`;
             }
             const benchEl = document.getElementById(benchId);
-            if (benchEl) benchEl.innerHTML = '<option>Comparação indisponível</option>';
+            if (benchEl) benchEl.textContent = 'Comparação indisponível';
             if (benchEl && Number.isFinite(value) && Number.isFinite(benchValue) && benchValue > 0) {
                 const pctOfCDI = benchValue > 0 ? ((value / benchValue) * 100) : 0;
                 const diff = Math.abs(100 - pctOfCDI).toFixed(2);
                 const above = pctOfCDI >= 100;
-                benchEl.innerHTML = `<option value="CDI">${diff}% ${above ? 'acima' : 'abaixo'} do CDI</option>`;
+                benchEl.textContent = `${diff}% ${above ? 'acima' : 'abaixo'} do CDI`;
             }
         }
 
@@ -2434,12 +2463,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 const tickerEl = clone.querySelector('.rentab-indiv-ticker');
                 tickerEl.textContent = ticker;
                 tickerEl.classList.add('raiox-ticker-link');
+                tickerEl.setAttribute('aria-label', `Abrir Raio-X de ${ticker}`);
                 tickerEl.addEventListener('click', (e) => { e.stopPropagation(); window.openRaioXModal(ticker); });
                 clone.querySelector('.rentab-indiv-class').textContent = data.info.className;
                 clone.querySelector('.rentab-indiv-icon').textContent = data.info.icon;
                 
                 // Formatação
-                clone.querySelector('.rentab-indiv-posicao').textContent = data.info.currentValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                clone.querySelector('.rentab-indiv-posicao').textContent = formatCurrency(data.info.currentValue);
                 
                 const retLabel = clone.querySelector('.rentab-indiv-total-pct');
                 retLabel.textContent = formatReturn(data.totalReturn);
@@ -2447,16 +2477,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Accordion behavior
                 const header = clone.querySelector('.asset-group-header');
+                header.setAttribute('aria-label', `Rentabilidade mensal de ${ticker}`);
                 header.addEventListener('click', () => {
                     const isExpanded = groupDiv.classList.contains('expanded');
+                    header.setAttribute('aria-expanded', String(!isExpanded));
                     const content = groupDiv.querySelector('.asset-group-content');
                     if (!isExpanded) {
                         groupDiv.classList.add('expanded');
-                        if (typeof gsap !== 'undefined') {
+                        if (typeof gsap !== 'undefined' && !reducedMotion()) {
                             gsap.fromTo(content, { height: 0, opacity: 0 }, { height: "auto", opacity: 1, duration: 0.4, ease: "power3.out" });
                         }
                     } else {
-                        if (typeof gsap !== 'undefined') {
+                        if (typeof gsap !== 'undefined' && !reducedMotion()) {
                             gsap.to(content, { height: 0, opacity: 0, duration: 0.3, ease: "power3.in", onComplete: () => {
                                 groupDiv.classList.remove('expanded');
                                 gsap.set(content, { clearProps: "all" });
@@ -2548,11 +2580,8 @@ document.addEventListener('DOMContentLoaded', () => {
     renderDashboards();
 
     // Goals are evaluated independently from their persisted definitions.
-    let currentMetas = [];
-    function applyB3DataToMetas() { window.GoalsUI.refresh(); }
-    function renderMetas() { window.GoalsUI.refresh(); }
     async function loadMetas() { return window.GoalsUI.load(); }
-    window.GoalsUI.init(metas => { currentMetas = metas; });
+    window.GoalsUI.init(() => {});
 
     // ==========================================
     // INTEGRAÇÃO DE IA (ANALISE E CHAT)
@@ -2567,7 +2596,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const chatInput = document.getElementById('ai-chat-input');
     const btnSendChat = document.getElementById('btn-send-chat');
     const chatMessages = document.getElementById('ai-chat-messages');
-    const btnClearChat = document.getElementById('btn-clear-chat');
     const aiTyping = document.getElementById('ai-typing');
     
     let chatSessionId = "session_" + Date.now();
@@ -2595,7 +2623,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 await renderConversations();
             });
             const remove = document.createElement('button');
-            remove.type = 'button'; remove.textContent = '×'; remove.title = 'Excluir conversa'; remove.className = 'chat-conv-delete-btn';
+            remove.type = 'button'; remove.textContent = '×'; remove.title = 'Excluir conversa'; remove.setAttribute('aria-label', `Excluir conversa ${conv.title}`); remove.className = 'chat-conv-delete-btn';
             remove.addEventListener('click', async () => {
                 if (chatInput.disabled || !confirm('Excluir esta conversa do histórico?')) return;
                 await window.api.deleteConversation(conv.id);
@@ -2636,7 +2664,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if (avatarEmotion === 'brava' || (typeof text === 'string' && (text.startsWith('**Erro') || text.includes('Erro:')))) {
                 avatarImgSrc = 'assets/kaguya/kaguya_brava_avatar.png';
             }
-            avatarDiv.innerHTML = `<img src="${avatarImgSrc}" class="ai-msg-avatar-img" alt="Kaguya" />`;
+            avatarDiv.innerHTML = `<img src="${avatarImgSrc}" class="ai-msg-avatar-img" alt="" aria-hidden="true" />`;
         } else {
             avatarDiv.textContent = '👤';
         }
@@ -2658,6 +2686,29 @@ document.addEventListener('DOMContentLoaded', () => {
         chatMessages.scrollTop = chatMessages.scrollHeight; // Auto-scroll
     }
 
+    // Estados visuais da Kaguya (ociosa/pensando/respondendo) no botão
+    // flutuante e no avatar do chat. Decorativo: não anuncia nada.
+    let kaguyaStateTimer = null;
+    function setKaguyaState(state, emotion) {
+        const fab = document.getElementById('btn-toggle-chat');
+        const drawerAvatar = document.getElementById('chat-drawer-avatar');
+        for (const el of [fab, drawerAvatar]) {
+            if (el) el.dataset.kaguyaState = state;
+        }
+        if (emotion) {
+            const src = `assets/kaguya/kaguya_${emotion}_avatar.png`;
+            const fabImg = fab?.querySelector('.chat-fab-avatar-img');
+            const drawerImg = drawerAvatar?.querySelector('.chat-drawer-avatar-img');
+            if (fabImg) fabImg.src = src;
+            if (drawerImg) drawerImg.src = src;
+        }
+        clearTimeout(kaguyaStateTimer);
+        if (state === 'speaking') {
+            kaguyaStateTimer = setTimeout(() => setKaguyaState('idle', 'curiosa'), 3000);
+        }
+    }
+    window.setKaguyaState = setKaguyaState;
+
     async function sendChatMessage() {
         if (!chatInput || !chatInput.value.trim()) return;
         
@@ -2669,6 +2720,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Add user message to UI
         addChatMessage('user', userMsg);
         
+        setKaguyaState('thinking', 'curiosa');
         // Show typing indicator
         if (aiTyping) {
             aiTyping.classList.remove('hidden');
@@ -2686,12 +2738,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (aiTyping) aiTyping.classList.add('hidden');
             
             if (data.error) {
+                setKaguyaState('speaking', 'brava');
                 addChatMessage('bot', `**Erro:** ${data.error}`, 'brava');
             } else if (data.response) {
+                setKaguyaState('speaking', 'ideia');
                 addChatMessage('bot', data.response, 'curiosa');
+            } else {
+                setKaguyaState('idle', 'curiosa');
             }
             await renderConversations();
         } catch(e) {
+            setKaguyaState('speaking', 'brava');
             if (aiTyping) aiTyping.classList.add('hidden');
             addChatMessage('bot', `**Erro de conexão:** Não foi possível comunicar com o servidor.`, 'brava');
             console.error(e);
@@ -2715,21 +2772,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (btnClearChat) {
-        btnClearChat.addEventListener('click', async () => {
-            if (chatInput.disabled) return;
-            await chatReady;
-            activeConversation = await window.api.createConversation();
-            if (!chatMessages) return;
-            // Cria uma nova sessão para esquecer historico do back-end
-            chatSessionId = activeConversation.id;
-            
-            // Mantém apenas a barra de digitação se ela estiver dentro, e reseta
-            chatMessages.innerHTML = '';
-            addChatMessage('bot', "Olá! Sou a **Kaguya**, sua assistente financeira no VS&A. ✨\n\nImporte seus dados B3 e me pergunte qualquer coisa sobre seus investimentos, metas e estratégias!", 'curiosa');
-        });
-    }
-
     // ==========================================
     // CHAT DRAWER - MENU LATERAL PERSISTENTE
     // ==========================================
@@ -2744,7 +2786,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (chatOverlay) chatOverlay.classList.remove('hidden');
         if (btnToggleChat) btnToggleChat.classList.add('open');
         if (chatMessages) chatMessages.scrollTop = chatMessages.scrollHeight;
-        if (chatInput) setTimeout(() => chatInput.focus(), 380);
+        if (chatInput) setTimeout(() => chatInput.focus(), reducedMotion() ? 0 : 380);
 
         await chatReady;
     }
@@ -2792,6 +2834,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!toast) {
             toast = document.createElement('div');
             toast.className = 'config-toast';
+            toast.setAttribute('role', 'status');
+            toast.setAttribute('aria-live', 'polite');
             document.body.appendChild(toast);
         }
         toast.textContent = message;
@@ -2820,18 +2864,63 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Provider Info ---
     const providerInfo = {
         gemini: {
+            defaultModel: 'gemini-2.0-flash',
             label: 'API KEY DO GEMINI',
             hint: 'Gere gratuitamente em <a href="https://aistudio.google.com/apikey" target="_blank" style="color: var(--primary-color);">aistudio.google.com/apikey</a>'
         },
         openai: {
+            defaultModel: 'gpt-4o-mini',
             label: 'API KEY DA OPENAI',
             hint: 'Crie em <a href="https://platform.openai.com/api-keys" target="_blank" style="color: var(--primary-color);">platform.openai.com/api-keys</a>'
         },
         anthropic: {
+            defaultModel: 'claude-3-5-sonnet-latest',
             label: 'API KEY DA ANTHROPIC',
             hint: 'Crie em <a href="https://console.anthropic.com/settings/keys" target="_blank" style="color: var(--primary-color);">console.anthropic.com/settings/keys</a>'
+        },
+        nvidia: {
+            defaultModel: 'nvidia/nemotron-3-super-120b-a12b',
+            label: 'API KEY DA NVIDIA (NIM)',
+            hint: 'Crie em <a href="https://build.nvidia.com/settings/api-key" target="_blank" style="color: var(--primary-color);">build.nvidia.com/settings/api-key</a>'
+        },
+        meta: {
+            defaultModel: 'muse-spark-1.3',
+            label: 'API KEY DA META (MODEL API)',
+            hint: 'Crie no painel da Meta Model API; guia em <a href="https://dev.meta.ai/docs/quickstart" target="_blank" style="color: var(--primary-color);">dev.meta.ai/docs/quickstart</a>'
         }
     };
+    // Estado mascarado da chave salva de cada provedor (sem a chave).
+    let savedAiKeyMasked = {};
+    function refreshAiKeyStatus(provider) {
+        if (!configKeyStatus) return;
+        if (savedAiKeyMasked[provider]) {
+            configKeyStatus.textContent = '✅ Salva';
+            configKeyStatus.className = 'config-key-status success';
+        } else {
+            configKeyStatus.textContent = 'Não configurada';
+            configKeyStatus.className = 'config-key-status unconfigured';
+        }
+    }
+
+    // Modelo de IA por provedor (vazio = padrão do provedor)
+    const aiModelInput = document.getElementById('config-ai-model');
+    let currentAiModels = {gemini: '', openai: '', anthropic: '', nvidia: '', meta: ''};
+    function refreshAiModelField(provider) {
+        const info = providerInfo[provider] || providerInfo.gemini;
+        if (aiModelInput) {
+            aiModelInput.value = currentAiModels[provider] || '';
+            aiModelInput.placeholder = `Padrão: ${info.defaultModel}`;
+        }
+        document.querySelectorAll('.provider-btn').forEach(b => {
+            const span = b.querySelector('.provider-model');
+            const p = b.getAttribute('data-provider');
+            if (span && providerInfo[p]) span.textContent = currentAiModels[p] || providerInfo[p].defaultModel;
+        });
+    }
+    function collectAiModels(provider) {
+        if (aiModelInput) currentAiModels[provider] = aiModelInput.value.trim();
+        return {...currentAiModels};
+    }
 
     // Provider selector buttons
     document.querySelectorAll('.provider-btn').forEach(btn => {
@@ -2839,12 +2928,15 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('.provider-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             const provider = btn.getAttribute('data-provider');
+            if (aiModelInput) currentAiModels[configProviderInput.value] = aiModelInput.value.trim();
             configProviderInput.value = provider;
+            refreshAiModelField(provider);
 
             // Update label and hint
             const info = providerInfo[provider] || providerInfo.gemini;
             if (configApiKeyLabel) configApiKeyLabel.textContent = info.label;
             if (configApiKeyHint) configApiKeyHint.innerHTML = info.hint;
+            refreshAiKeyStatus(provider);
         });
     });
 
@@ -2856,6 +2948,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const isPassword = apiKeyInput.type === 'password';
             apiKeyInput.type = isPassword ? 'text' : 'password';
             apiKeyToggle.textContent = isPassword ? '🔒' : '👁️';
+            apiKeyToggle.setAttribute('aria-pressed', String(isPassword));
         });
     }
 
@@ -2867,6 +2960,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const isPassword = brapiTokenInput.type === 'password';
             brapiTokenInput.type = isPassword ? 'text' : 'password';
             brapiToggle.textContent = isPassword ? '🔒' : '👁️';
+            brapiToggle.setAttribute('aria-pressed', String(isPassword));
         });
     }
 
@@ -2963,14 +3057,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnConfigSync = document.getElementById('btn-config-sync');
     if (btnConfigSync) {
         btnConfigSync.addEventListener('click', async () => {
-            if (!window.b3Data || window.b3Data.length < 2) {
-                showConfigToast('Nenhum extrato importado para sincronizar.');
+            if (!window.appConfig?.excel_folder_path && (!window.b3Data || window.b3Data.length < 2)) {
+                showConfigToast('Configure uma pasta ou importe um extrato para sincronizar.');
                 return;
             }
             const originalText = btnConfigSync.textContent;
             btnConfigSync.textContent = '⏳ Sincronizando...';
             btnConfigSync.disabled = true;
             try {
+                if (window.appConfig?.excel_folder_path) await loadLocalExtrato();
                 await renderDashboards(true);
                 localStorage.setItem('lastSync', new Date().toISOString());
                 updateSyncStatus();
@@ -3051,7 +3146,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td><strong>${ticker}</strong></td>
                 <td><span style="font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; background: rgba(59, 130, 246, 0.15); color: var(--text-primary);">${cat}</span></td>
                 <td style="text-align: center;">
-                    <button type="button" class="config-override-del-btn" data-ticker="${ticker}" title="Remover override">✕</button>
+                    <button type="button" class="config-override-del-btn" data-ticker="${ticker}" title="Remover override" aria-label="Remover classificação manual de ${escapeHtml(ticker)}">✕</button>
                 </td>
             `;
             tbody.appendChild(tr);
@@ -3092,6 +3187,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const cfg = await window.api.getConfig();
             window.appConfig = cfg;
+            if (cfg.credential_protection?.warning) showConfigToast(cfg.credential_protection.warning);
             currentAssetOverrides = { ...(cfg.asset_class_overrides || {}) };
             renderAssetOverridesTable();
 
@@ -3104,6 +3200,13 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('config-user-name').value = cfg.user_name || '';
             document.getElementById('config-excel-path').value = cfg.excel_folder_path || '';
             configProviderInput.value = cfg.ai_provider || 'gemini';
+            currentAiModels = {gemini: '', openai: '', anthropic: '', nvidia: '', meta: ''};
+            for (const p of Object.keys(currentAiModels)) {
+                const saved = cfg.ai_models?.[p];
+                // Só mostra valor quando difere do padrão; vazio = padrão.
+                if (saved && saved !== providerInfo[p].defaultModel) currentAiModels[p] = saved;
+            }
+            refreshAiModelField(configProviderInput.value);
             if (brapiTokenInput) { brapiTokenInput.value = ''; brapiTokenInput.placeholder = cfg.brapi_token_masked || 'Token da Brapi'; }
 
             // Select the right provider button
@@ -3116,14 +3219,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (configApiKeyLabel) configApiKeyLabel.textContent = info.label;
             if (configApiKeyHint) configApiKeyHint.innerHTML = info.hint;
 
-            // Show masked key status
-            if (cfg.ai_api_key_masked) {
-                configKeyStatus.textContent = '✅ Salva';
-                configKeyStatus.className = 'config-key-status success';
-            } else {
-                configKeyStatus.textContent = 'Não configurada';
-                configKeyStatus.className = 'config-key-status unconfigured';
-            }
+            // Show masked key status of the selected provider
+            savedAiKeyMasked = cfg.ai_api_keys_masked || {};
+            refreshAiKeyStatus(cfg.ai_provider || 'gemini');
         } catch(e) {
             console.error('Error loading config:', e);
         }
@@ -3182,6 +3280,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     user_name: userName,
                     excel_folder_path: excelFolderPath,
                     ai_provider: aiProvider,
+                    ai_models: collectAiModels(aiProvider),
                     ai_api_key: aiKey,
                     brapi_token: brapiToken,
                     asset_class_overrides: currentAssetOverrides
@@ -3193,7 +3292,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (brapiTokenInput) brapiTokenInput.value = '';
 
                     configModal.classList.add('hidden');
-                    showConfigToast('Configurações salvas!');
+                    showConfigToast(data.warning || 'Configurações salvas!');
 
                     // Reload/re-render dashboards with new overrides or path
                     if (excelFolderPath) await loadLocalExtrato();
@@ -3256,6 +3355,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnToggleChangelog.addEventListener('click', async () => {
             const isHidden = changelogContentDiv.classList.contains('hidden');
 
+            btnToggleChangelog.setAttribute('aria-expanded', String(isHidden));
             if (isHidden) {
                 changelogContentDiv.classList.remove('hidden');
                 btnToggleChangelog.textContent = '📋 Ocultar changelog';
@@ -3285,11 +3385,20 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // PATRIMÔNIO SCREEN
     // ==========================================
+    function patrimonioEndKey() {
+        const anchor = incomeAnchorDate();
+        return `${anchor.getFullYear()}${String(anchor.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function patrimonioTransactions(classFilter = 'Todos') {
+        return (window.dashboardState?.investTransactions || [])
+            .filter(t => t.monthKey <= patrimonioEndKey() &&
+                         (classFilter === 'Todos' || t.assetClass === classFilter));
+    }
     function renderPatrimonioScreen() {
         if (!window.dashboardState) return;
         const { categories, monthlyInvestments, investTransactions } = window.dashboardState;
 
-        const fmtBRL = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const fmtBRL = formatCurrency;
 
         // ---- KPIs ----
         let totalInvestido = 0;
@@ -3310,21 +3419,22 @@ document.addEventListener('DOMContentLoaded', () => {
         ganhoEl.textContent = fmtBRL(ganhoMercado);
         ganhoEl.style.color = ganhoMercado >= 0 ? 'var(--color-positive)' : 'var(--color-negative)';
 
-        // Patrimônio médio — approximation based on cumulative monthly investments
-        const sortedMonthKeys = Object.keys(monthlyInvestments).sort();
-        let cumulativeInvested = 0;
-        const monthlyPatValues = [];
-        sortedMonthKeys.forEach(k => {
-            cumulativeInvested += monthlyInvestments[k].total;
-            monthlyPatValues.push(cumulativeInvested);
-        });
-        // For the last month, use actual patrimonio (includes market gains)
-        if (monthlyPatValues.length > 0) {
-            monthlyPatValues[monthlyPatValues.length - 1] = patrimonioAtual;
+        // Patrimônio médio: média de 12 meses corridos de fechamentos reais.
+        // Sem preço histórico de algum mês, fica indisponível em vez de estimado.
+        const endKey = patrimonioEndKey();
+        const start12 = IncomeCore.calendarMonths(incomeAnchorDate(), 12)[0].key;
+        const wealth12 = IncomeCore.historicalWealth(
+            patrimonioTransactions(), window.rentabState?.monthlyPrices || {},
+            {startKey: start12, endKey});
+        const medioEl = document.getElementById('pat-kpi-medio');
+        const medioSubtitle = document.getElementById('pat-kpi-medio-subtitle');
+        if (wealth12.length === 12 && wealth12.every(m => Number.isFinite(m.value))) {
+            medioEl.textContent = fmtBRL(wealth12.reduce((sum, m) => sum + m.value, 0) / 12);
+            if (medioSubtitle) medioSubtitle.textContent = 'média dos últimos 12 meses corridos';
+        } else {
+            medioEl.textContent = '—';
+            if (medioSubtitle) medioSubtitle.textContent = 'indisponível sem preços históricos completos';
         }
-        const last12 = monthlyPatValues.slice(-12);
-        const patMedio = last12.length > 0 ? last12.reduce((a, b) => a + b, 0) / last12.length : 0;
-        document.getElementById('pat-kpi-medio').textContent = fmtBRL(patMedio);
 
         // ---- Evolution Chart ----
         updatePatEvolutionChart();
@@ -3377,125 +3487,44 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updatePatEvolutionChart() {
         if (!window.dashboardState) return;
-        const { monthlyInvestments } = window.dashboardState;
-
         const periodFilter = document.getElementById('pat-evol-period')?.value || 'all';
         const classFilter = document.getElementById('pat-evol-class')?.value || 'Todos';
-
-        const allKeys = Object.keys(monthlyInvestments).sort();
-        let filteredKeys = allKeys;
-
-        if (periodFilter !== 'all') {
-            const n = parseInt(periodFilter);
-            filteredKeys = allKeys.slice(-n);
+        const txs = patrimonioTransactions(classFilter);
+        const endKey = patrimonioEndKey();
+        const firstKey = txs.map(t => t.monthKey).sort()[0];
+        let startKey = firstKey;
+        if (periodFilter !== 'all' && firstKey) {
+            startKey = IncomeCore.calendarMonths(incomeAnchorDate(), parseInt(periodFilter))[0].key;
+            if (startKey < firstKey) startKey = firstKey;
         }
-
-        const labels = [];
-        const aportadoAcum = [];
-        const patrimonioData = [];
-        let cumInvested = 0;
-
-        // Calculate cumulative up to the filtered start
-        const startIdx = allKeys.indexOf(filteredKeys[0]);
-        for (let i = 0; i < startIdx; i++) {
-            const k = allKeys[i];
-            if (classFilter === 'Todos') {
-                cumInvested += monthlyInvestments[k].total;
-            } else {
-                cumInvested += (monthlyInvestments[k][classFilter] || 0);
-            }
-        }
-
-        filteredKeys.forEach((k, idx) => {
-            const monthData = monthlyInvestments[k];
-            labels.push(monthData.label);
-
-            const monthVal = classFilter === 'Todos'
-                ? monthData.total
-                : (monthData[classFilter] || 0);
-            cumInvested += monthVal;
-            aportadoAcum.push(cumInvested);
-
-            // For patrimônio we approximate with invested value
-            // On the last data point, use actual current market value for that class
-            if (idx === filteredKeys.length - 1 && window.dashboardState.categories) {
-                const cats = window.dashboardState.categories;
-                if (classFilter === 'Todos') {
-                    let total = 0;
-                    Object.keys(cats).forEach(c => { total += cats[c].total; });
-                    patrimonioData.push(total);
-                } else {
-                    patrimonioData.push(cats[classFilter] ? cats[classFilter].total : cumInvested);
-                }
-            } else {
-                // Historical approximation: invested + proportional market gain
-                const cats = window.dashboardState.categories;
-                let totalInvested = 0;
-                let totalCurrent = 0;
-                Object.keys(cats).forEach(c => {
-                    totalInvested += (cats[c].investedTotal || cats[c].total);
-                    totalCurrent += cats[c].total;
-                });
-                const ratio = totalInvested > 0 ? totalCurrent / totalInvested : 1;
-                patrimonioData.push(cumInvested * ratio);
-            }
-        });
+        const flows = firstKey ? IncomeCore.monthlyFlows(txs, {startKey, endKey}) : {months: []};
+        const wealth = firstKey ? IncomeCore.historicalWealth(
+            txs, window.rentabState?.monthlyPrices || {}, {startKey, endKey}) : [];
+        const labels = flows.months.map(m => m.label);
+        const cumulativeNet = flows.months.map(m => m.cumulativeNet);
+        const patrimonioData = wealth.map(m => m.value);
 
         const ctx = document.getElementById('patEvolutionChart');
         if (!ctx) return;
-
-        if (charts.patEvolution) {
-            charts.patEvolution.destroy();
-            charts.patEvolution = null;
-        }
-
+        if (charts.patEvolution) { charts.patEvolution.destroy(); charts.patEvolution = null; }
         charts.patEvolution = new Chart(ctx, {
             type: 'bar',
-            data: {
-                labels: labels,
-                datasets: [
-                    {
-                        label: 'Total aportado',
-                        data: aportadoAcum,
-                        backgroundColor: '#6B7280',
-                        barThickness: 20,
-                        borderRadius: 3,
-                        order: 2
-                    },
-                    {
-                        label: 'Patrimônio total',
-                        data: patrimonioData,
-                        backgroundColor: '#3B82F6',
-                        barThickness: 20,
-                        borderRadius: 3,
-                        order: 1
-                    }
-                ]
-            },
+            data: {labels, datasets: [
+                {label: 'Fluxo líquido acumulado (compras − vendas)', data: cumulativeNet,
+                 backgroundColor: '#6B7280', barThickness: 20, borderRadius: 3, order: 2},
+                {label: 'Patrimônio (preços mensais; sem cotação = indisponível)', data: patrimonioData,
+                 backgroundColor: '#3B82F6', barThickness: 20, borderRadius: 3, order: 1}
+            ]},
             options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: { duration: 300 },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        callbacks: {
-                            label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
-                        }
-                    }
-                },
+                responsive: true, maintainAspectRatio: false, animation: {duration: 300},
+                plugins: {legend: {display: false}, tooltip: {callbacks: {
+                    label: ctx => ctx.parsed.y === null ? `${ctx.dataset.label}: indisponível`
+                        : `${ctx.dataset.label}: ${formatCurrency(ctx.parsed.y)}`
+                }}},
                 scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: { maxRotation: 0, autoSkipPadding: 12 }
-                    },
-                    y: {
-                        grace: '10%',
-                        grid: { borderDash: [4, 4], color: getChartGridColor() },
-                        ticks: {
-                            callback: v => v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v.toLocaleString('pt-BR')
-                        }
-                    }
+                    x: {grid: {display: false}, ticks: {maxRotation: 0, autoSkipPadding: 12}},
+                    y: {grace: '10%', grid: {borderDash: [4, 4], color: getChartGridColor()},
+                        ticks: {callback: v => v >= 1000 ? (v / 1000).toFixed(0) + 'k' : formatNumber(v)}}
                 }
             }
         });
@@ -3503,80 +3532,45 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updatePatAportesChart() {
         if (!window.dashboardState) return;
-        const { monthlyInvestments } = window.dashboardState;
-
-        const sortedKeys = Object.keys(monthlyInvestments).sort();
-        const labels = [];
-        const data = [];
-        let totalAno = 0;
-        const currentYear = new Date().getFullYear().toString();
-
-        sortedKeys.forEach(k => {
-            const monthData = monthlyInvestments[k];
-            labels.push(monthData.label);
-            const val = Math.abs(monthData.total);
-            data.push(val);
-            // Sum only current year for totals
-            if (k.startsWith(currentYear)) {
-                totalAno += val;
-            }
-        });
-
-        const mediaMensal = data.length > 0 ? data.reduce((a, b) => a + b, 0) / data.length : 0;
-        const fmtBRL = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
+        const txs = patrimonioTransactions();
+        const endKey = patrimonioEndKey();
+        const selectedYear = window.globalYear && window.globalYear !== 'Todos'
+            ? window.globalYear : String(new Date().getFullYear());
+        const yearTxs = txs.filter(t => t.yearKey === selectedYear);
+        const flows = IncomeCore.monthlyFlows(yearTxs, {
+            startKey: `${selectedYear}01`, endKey: `${selectedYear}12`});
+        const visibleMonths = flows.months.filter(m => m.key <= endKey);
+        const labels = visibleMonths.map(m => m.label);
+        const fmtBRL = formatCurrency;
+        const last12 = IncomeCore.monthlyFlows(txs, {
+            startKey: IncomeCore.calendarMonths(incomeAnchorDate(), 12)[0].key, endKey});
         const totalsEl = document.getElementById('pat-aportes-totals');
         if (totalsEl) {
             totalsEl.innerHTML = `
-                <span>Total aportado no ano: <strong>${fmtBRL(totalAno)}</strong></span>
-                <span>Média mensal: <strong>${fmtBRL(mediaMensal)}</strong></span>
+                <span>Compras em ${selectedYear}: <strong>${fmtBRL(flows.purchases)}</strong></span>
+                <span>Vendas em ${selectedYear}: <strong>${fmtBRL(flows.sales)}</strong></span>
+                <span>Fluxo líquido em ${selectedYear}: <strong>${fmtBRL(flows.net)}</strong></span>
+                <span>Média mensal líquida (12 meses corridos): <strong>${last12.monthlyAverageNet12m === null ? '—' : fmtBRL(last12.monthlyAverageNet12m)}</strong></span>
             `;
         }
-
         const ctx = document.getElementById('patAportesChart');
         if (!ctx) return;
-
-        if (charts.patAportes) {
-            charts.patAportes.destroy();
-            charts.patAportes = null;
-        }
-
+        if (charts.patAportes) { charts.patAportes.destroy(); charts.patAportes = null; }
         charts.patAportes = new Chart(ctx, {
             type: 'bar',
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: 'Aporte mensal',
-                    data: data,
-                    backgroundColor: '#10B981',
-                    borderRadius: 4,
-                    barThickness: 18
-                }]
-            },
+            data: {labels, datasets: [
+                {label: 'Compras', data: visibleMonths.map(m => m.purchases), backgroundColor: '#10B981', borderRadius: 4, barThickness: 14},
+                {label: 'Vendas', data: visibleMonths.map(m => -m.sales), backgroundColor: '#EF4444', borderRadius: 4, barThickness: 14},
+                {label: 'Fluxo líquido', data: visibleMonths.map(m => m.net), backgroundColor: '#3B82F6', borderRadius: 4, barThickness: 14}
+            ]},
             options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: { duration: 300 },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        callbacks: {
-                            label: ctx => fmtBRL(ctx.parsed.y)
-                        }
-                    }
-                },
+                responsive: true, maintainAspectRatio: false, animation: {duration: 300},
+                plugins: {legend: {position: 'top', labels: {usePointStyle: true, boxWidth: 8}},
+                    tooltip: {callbacks: {label: ctx => `${ctx.dataset.label}: ${fmtBRL(ctx.parsed.y)}`}}},
                 scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: { maxRotation: 0, autoSkipPadding: 12 }
-                    },
-                    y: {
-                        grace: '10%',
-                        grid: { borderDash: [4, 4], color: getChartGridColor() },
-                        ticks: {
-                            callback: v => v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v.toLocaleString('pt-BR')
-                        }
-                    }
+                    x: {grid: {display: false}, ticks: {maxRotation: 0, autoSkipPadding: 12}},
+                    y: {grace: '10%', grid: {borderDash: [4, 4], color: getChartGridColor()},
+                        ticks: {callback: v => formatNumber(v)}}
                 }
             }
         });
@@ -3613,7 +3607,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     tooltip: {
                         callbacks: {
                             label: function(context) {
-                                return context.dataset.label + ': ' + context.parsed.y.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                                return context.dataset.label + ': ' + formatCurrency(context.parsed.y);
                             }
                         }
                     },
@@ -3624,7 +3618,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     y: {
                         stacked: true,
                         grid: { borderDash: [4, 4], color: getChartGridColor() },
-                        ticks: { callback: function(value) { return value.toLocaleString('pt-BR', { minimumFractionDigits: 0 }); } }
+                        ticks: { callback: function(value) { return formatNumber(value, {minimumFractionDigits: 0}); } }
                     }
                 }
             }
@@ -3695,28 +3689,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td>${ano}</td>
-                    <td class="money">${aporteDoAno.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td>${curAportado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td class="money">${jurosDoAno.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td>${curJuros.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 600;">${curPatrimonio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td class="renda">${rendaMensalProj.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                    <td class="money">${formatCurrency(aporteDoAno)}</td>
+                    <td>${formatCurrency(curAportado)}</td>
+                    <td class="money">${formatCurrency(jurosDoAno)}</td>
+                    <td>${formatCurrency(curJuros)}</td>
+                    <td style="font-weight: 600;">${formatCurrency(curPatrimonio)}</td>
+                    <td class="renda">${formatCurrency(rendaMensalProj)}</td>
                 `;
                 tbody.appendChild(tr);
             }
         }
 
         const btnSimPat = document.getElementById('sim-res-patrimonio');
-        if(btnSimPat) btnSimPat.textContent = curPatrimonio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if(btnSimPat) btnSimPat.textContent = formatCurrency(curPatrimonio);
         
         const btnSimApo = document.getElementById('sim-res-aportado');
-        if(btnSimApo) btnSimApo.textContent = curAportado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if(btnSimApo) btnSimApo.textContent = formatCurrency(curAportado);
         
         const dyMensal = Math.pow(1 + (dyAnualPct / 100), 1 / 12) - 1;
         const rendaFinal = curPatrimonio * dyMensal;
         
         const btnSimRen = document.getElementById('sim-res-renda');
-        if(btnSimRen) btnSimRen.textContent = rendaFinal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if(btnSimRen) btnSimRen.textContent = formatCurrency(rendaFinal);
 
         if (simuladorChartInstance) {
             simuladorChartInstance.data.labels = labels;
@@ -3754,14 +3748,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let irActiveClass = 'acoes';
     let irActiveYear = new Date().getFullYear();
 
-    const IR_CLASS_LABELS = {
-        acoes: 'Ações',
-        acoes_day: 'Ações Day Trade',
-        fiis: 'FIIs',
-        etfs: 'ETFs',
-        tesouro: 'Tesouro Direto',
-        todos: 'Todos'
-    };
+    // Validação/agrupamento puros em fiscal-core.js; a apuração fiscal
+    // continua explicitamente não calculada (ver docs/fiscal.md).
+    const IR_CLASS_LABELS = window.FiscalCore.CLASS_LABELS;
 
     function irSaveStorage() {
         try {
@@ -3779,8 +3768,9 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             irStorageReadError = false;
             const raw = localStorage.getItem(IR_STORAGE_KEY);
-            irOperacoes = raw ? JSON.parse(raw) : [];
-            if (!Array.isArray(irOperacoes) || irOperacoes.some(op=>!op || typeof op.mes !== 'string')) throw Error('Formato inválido.');
+            const parsed = raw ? JSON.parse(raw) : [];
+            irOperacoes = window.FiscalCore.normalizeRecords(parsed);
+            if (!irOperacoes) throw Error('Formato inválido.');
         } catch (e) {
             irStorageReadError = true;
             irOperacoes = [];
@@ -3788,32 +3778,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function irGetFilteredOps() {
-        return irOperacoes.filter(op => {
-            const opYear = parseInt((op.mes || '').split('-')[0]);
-            const classMatch = irActiveClass === 'todos'
-                ? true
-                : (irActiveClass === 'acoes' ? (op.classe === 'acoes' || op.classe === 'acoes_day') : op.classe === irActiveClass);
-            return opYear === irActiveYear && classMatch;
-        });
+        return irOperacoes.filter(op =>
+            Number(op.mes.slice(0, 4)) === irActiveYear &&
+            window.FiscalCore.matchesClass(op, irActiveClass));
     }
 
     function irRenderTable() {
         const tbody = document.getElementById('ir-table-body');
         if (!tbody) return;
-        const ops = irGetFilteredOps();
-        const groups = {};
-        for (const op of ops) {
-            const key = op.mes + ':' + op.classe;
-            const g = groups[key] ||= {mes:op.mes,classe:op.classe,vendas:0,custo:0,pago:0};
-            g.vendas += Number(op.vendas) || 0; g.custo += Number(op.custo) || 0; g.pago += Number(op.irPago) || 0;
-        }
-        const money = n => n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-        tbody.innerHTML = Object.values(groups).sort((a,b)=>a.mes.localeCompare(b.mes)).map(g=>
-            '<tr><td>'+escapeHtml(g.mes)+'</td><td>'+escapeHtml(IR_CLASS_LABELS[g.classe]||g.classe)+'</td><td>'+money(g.vendas)+'</td><td>'+money(g.custo)+'</td><td>'+money(g.vendas-g.custo)+'</td><td>'+money(g.pago)+'</td><td><button class="ir-action-btn" data-action="irDeleteMonth" data-arg="'+escapeHtml(g.mes)+'">Excluir mês no filtro</button></td></tr>'
+        const summary = window.FiscalCore.summarize(irOperacoes, {year: irActiveYear, classFilter: irActiveClass});
+        const money = formatCurrency;
+        tbody.innerHTML = summary.rows.map(g=>
+            '<tr><td>'+escapeHtml(g.mes)+'</td><td>'+escapeHtml(IR_CLASS_LABELS[g.classe]||g.classe)+'</td><td>'+money(g.vendas)+'</td><td>'+money(g.custo)+'</td><td>'+money(g.resultadoBruto)+'</td><td>'+money(g.irPago)+'</td><td><button type="button" class="ir-action-btn" data-action="irDeleteMonth" data-arg="'+escapeHtml(g.mes)+'">Excluir mês no filtro</button></td></tr>'
         ).join('') || '<tr><td colspan="7">Nenhuma venda registrada para este filtro.</td></tr>';
-        const total = field => ops.reduce((n,op)=>n+(Number(op[field])||0),0);
-        document.getElementById('ir-kpi-ganho-ano').textContent = money(total('vendas')-total('custo'));
-        document.getElementById('ir-kpi-ir-ano').textContent = money(total('irPago'));
+        document.getElementById('ir-kpi-ganho-ano').textContent = money(summary.totals.resultadoBruto);
+        document.getElementById('ir-kpi-ir-ano').textContent = money(summary.totals.irPago);
         document.getElementById('ir-kpi-darf-mes').textContent = 'Não calculado';
         document.getElementById('ir-kpi-prejuizo').textContent = 'Não calculado';
     }
@@ -3832,9 +3811,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const custo = parseFloat(document.getElementById('ir-form-custo')?.value) || 0;
         const tempo = document.getElementById('ir-form-tempo')?.value || 'longo_2';
         const pago = parseFloat(document.getElementById('ir-form-pago')?.value) || 0;
-        const op = { classe, vendas, custo, tempo, irPago: pago };
+        void tempo; void pago;
         const c = {ganho:vendas-custo};
-        const fmt = v => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+        const fmt = formatCurrency;
         const elG = document.getElementById('irp-ganho');
         const elI = document.getElementById('irp-isencao');
         const elB = document.getElementById('irp-base');
@@ -3928,21 +3907,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 const pago = parseFloat(document.getElementById('ir-form-pago')?.value) || 0;
                 const obs = document.getElementById('ir-form-obs')?.value || '';
 
-                if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || ![vendas,custo,pago].every(Number.isFinite) || vendas <= 0 || custo < 0 || pago < 0) {
+                const record = window.FiscalCore.normalizeRecord(
+                    {id: Date.now(), classe, mes, vendas, custo, tempo, irPago: pago, obs}, {strict: true});
+                if (!record) {
                     alert('Preencha o mês e o valor total de vendas.');
                     return;
                 }
 
-                irOperacoes.push({
-                    id: Date.now(),
-                    classe,
-                    mes,
-                    vendas,
-                    custo,
-                    tempo,
-                    irPago: pago,
-                    obs
-                });
+                irOperacoes.push(record);
                 if (!irSaveStorage()) return;
 
                 // Reset form
@@ -4102,19 +4074,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // KPIs
-        document.getElementById('raiox-kpi-proventos').textContent = totalProventos.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('raiox-kpi-proventos').textContent = formatCurrency(totalProventos);
         const rentabEl = document.getElementById('raiox-kpi-rentab');
         rentabEl.textContent = formatReturn(totalReturn);
         rentabEl.className = 'raiox-kpi-value ' + (totalReturn >= 0 ? 'positive' : 'negative');
 
-        document.getElementById('raiox-kpi-posicao').textContent = currentVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        document.getElementById('raiox-kpi-quant').textContent = quant.toLocaleString('pt-BR');
-        document.getElementById('raiox-kpi-pm').textContent = avgPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('raiox-kpi-posicao').textContent = formatCurrency(currentVal);
+        document.getElementById('raiox-kpi-quant').textContent = formatNumber(quant);
+        document.getElementById('raiox-kpi-pm').textContent = formatCurrency(avgPrice);
 
         const varEl = document.getElementById('raiox-kpi-var');
         varEl.textContent = (varPct > 0 ? '+' : '') + formatReturn(varPct);
         varEl.className = 'raiox-kpi-value ' + (varPct >= 0 ? 'positive' : 'negative');
-        document.getElementById('raiox-kpi-var-abs').textContent = (varAbs >= 0 ? '+' : '') + varAbs.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        document.getElementById('raiox-kpi-var-abs').textContent = (varAbs >= 0 ? '+' : '') + formatCurrency(varAbs);
 
         // ---- [NOVO] Seções: Rendimento por cota + Número Mágico ----
         const yieldCardEl = document.getElementById('raiox-yield-card');
@@ -4131,59 +4103,22 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             noYieldDataEl.classList.add('hidden');
 
-            // Agrupar proventos por mês (contar apenas meses COM provento)
-            const yieldByMonth = {};
-            tickerYields.forEach(t => {
-                const key = t.monthKey; // YYYYMM
-                if (!yieldByMonth[key]) yieldByMonth[key] = 0;
-                yieldByMonth[key] += t.valTotal;
-            });
-
-            const monthsWithYield = Object.keys(yieldByMonth);
-            const numMonths = monthsWithYield.length;
-            const totalYieldSum = monthsWithYield.reduce((acc, k) => acc + yieldByMonth[k], 0);
-
-            // Rendimento médio por cota/mês = totalProventos ÷ meses com provento ÷ cotas atuais
-            const avgMonthlyYieldPerQuota = totalYieldSum / numMonths / quant;
-            const annualYieldPerQuota = avgMonthlyYieldPerQuota * 12;
-            const dyEstimado = currentPrice > 0 ? (annualYieldPerQuota / currentPrice) * 100 : 0;
-
-            // Populate Rendimento por cota card
+            // Janela de 12 meses corridos, por cota na data de cada pagamento.
+            const perQuota = IncomeCore.perQuotaIncome(tickerYields, {
+                ticker, endDate: incomeAnchorDate(), currentPrice});
+            const avgMonthlyYieldPerQuota = perQuota.monthlyAveragePerQuota;
             document.getElementById('raiox-yield-value').textContent =
-                `R$ ${avgMonthlyYieldPerQuota.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / cota`;
+                `R$ ${formatDecimal(avgMonthlyYieldPerQuota, 2, 4)} / cota`;
             document.getElementById('raiox-yield-subtitle').textContent =
-                `Baseado nos últimos ${numMonths} meses · R$ ${totalYieldSum.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ÷ ${numMonths} meses ÷ ${quant.toLocaleString('pt-BR')} cotas`;
+                `Últimos 12 meses corridos (${perQuota.windowStart.slice(4)}/${perQuota.windowStart.slice(0, 4)} a ${perQuota.windowEnd.slice(4)}/${perQuota.windowEnd.slice(0, 4)}), incluindo meses sem pagamento`;
             document.getElementById('raiox-yield-annual').textContent =
-                `R$ ${annualYieldPerQuota.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/cota`;
+                `R$ ${formatDecimal(perQuota.annualPerQuota, 2, 4)}/cota`;
             document.getElementById('raiox-yield-dy').textContent =
-                `DY ~${dyEstimado.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% a.a.`;
-
+                `DY ~${formatDecimal(perQuota.dividendYield, 1, 1)}% a.a.`;
             yieldCardEl.classList.remove('hidden');
             sectionsHr.style.display = '';
 
-            // ---- Número Mágico: usar o valor já calculado na tabela do Resumo ----
-            // Recalcular o Número Mágico usando a mesma lógica do accordion (preço / rendimento mensal médio por cota)
-            let magicNumber = 0;
-            const yieldsForMagic = tickerYields.filter(t => t.quant > 0);
-            if (yieldsForMagic.length > 0 && currentPrice > 0) {
-                let magicMonthlyMap = {};
-                yieldsForMagic.forEach(t => {
-                    if (!magicMonthlyMap[t.monthKey]) magicMonthlyMap[t.monthKey] = [];
-                    magicMonthlyMap[t.monthKey].push(t.valTotal / t.quant);
-                });
-                let magicMonths = Object.keys(magicMonthlyMap).sort().slice(-12);
-                if (magicMonths.length > 0) {
-                    let sumAvgMagic = 0;
-                    magicMonths.forEach(m => {
-                        sumAvgMagic += magicMonthlyMap[m].reduce((a, b) => a + b, 0) / magicMonthlyMap[m].length;
-                    });
-                    let avgMonthYieldMagic = sumAvgMagic / magicMonths.length;
-                    if (avgMonthYieldMagic > 0) {
-                        magicNumber = Math.ceil(currentPrice / avgMonthYieldMagic);
-                    }
-                }
-            }
-
+            const magicNumber = perQuota.magicNumber;
             if (magicNumber > 0) {
                 const progressPct = Math.min((quant / magicNumber) * 100, 100);
                 const cotasFaltam = Math.max(magicNumber - quant, 0);
@@ -4191,21 +4126,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 const rendaAtualMes = avgMonthlyYieldPerQuota * quant;
                 const rendaMagicMes = avgMonthlyYieldPerQuota * magicNumber;
                 const pagaCota = rendaMagicMes >= currentPrice;
-
-                document.getElementById('raiox-magic-cotas').textContent = quant.toLocaleString('pt-BR');
-                document.getElementById('raiox-magic-number').textContent = magicNumber.toLocaleString('pt-BR');
-                document.getElementById('raiox-magic-renda').textContent = rendaAtualMes.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-                document.getElementById('raiox-magic-pct-label').textContent = `${progressPct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% do número mágico`;
+                document.getElementById('raiox-magic-cotas').textContent = formatNumber(quant);
+                document.getElementById('raiox-magic-number').textContent = formatNumber(magicNumber);
+                document.getElementById('raiox-magic-renda').textContent = formatCurrency(rendaAtualMes);
+                document.getElementById('raiox-magic-pct-label').textContent = `${formatDecimal(progressPct, 1, 1)}% do número mágico`;
                 document.getElementById('raiox-magic-faltam-label').textContent =
                     cotasFaltam > 0
-                        ? `Faltam ${cotasFaltam.toLocaleString('pt-BR')} cotas → ${valorFaltam.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                        ? `Faltam ${formatNumber(cotasFaltam)} cotas → ${formatCurrency(valorFaltam)}`
                         : '✅ Número mágico atingido!';
                 document.getElementById('raiox-magic-progress-fill').style.width = `${Math.min(progressPct, 100)}%`;
-
-                const footerLeftText = `Com ${magicNumber.toLocaleString('pt-BR')} cotas, receberia/mês: ${rendaMagicMes.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} → ${pagaCota ? '✅ paga 1 cota' : '❌ não paga 1 cota'} (${currentPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`;
-                document.getElementById('raiox-magic-footer-left').textContent = footerLeftText;
-                document.getElementById('raiox-magic-footer-right').textContent = `Preço atual: ${currentPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`;
-
+                document.getElementById('raiox-magic-progress')?.setAttribute('aria-valuenow', String(Math.round(Math.min(100, Math.max(0, progressPct)))));
+                document.getElementById('raiox-magic-footer-left').textContent =
+                    `Com ${formatNumber(magicNumber)} cotas, receberia/mês em média: ${formatCurrency(rendaMagicMes)} → ${pagaCota ? '✅ paga 1 cota' : '❌ não paga 1 cota'} (${formatCurrency(currentPrice)})`;
+                document.getElementById('raiox-magic-footer-right').textContent = `Preço atual: ${formatCurrency(currentPrice)}`;
                 magicCardEl.classList.remove('hidden');
             } else {
                 magicCardEl.classList.add('hidden');
@@ -4235,8 +4168,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 byMonth[key].total += t.valTotal;
             });
             const sortedKeys = Object.keys(byMonth).sort();
-            const labels = sortedKeys.map(k => byMonth[k].label);
-            const values = sortedKeys.map(k => byMonth[k].total);
+            const calendar = IncomeCore.monthRange(sortedKeys[0], sortedKeys.at(-1));
+            const labels = calendar.map(m => m.label);
+            const values = calendar.map(m => byMonth[m.key]?.total || 0);
             const lastIdx = values.length - 1;
             const bgColors = values.map((_, i) => i === lastIdx ? '#34d399' : '#3b82f6');
 
@@ -4252,12 +4186,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         legend: { display: false },
                         datalabels: { display: true, anchor: 'end', align: 'top', font: { size: 10, weight: 'bold' },
                             color: function() { return document.body.classList.contains('light-mode') ? '#111827' : '#E2E8F0'; },
-                            formatter: v => v > 0 ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
+                            formatter: v => v > 0 ? formatDecimal(v, 2, 2) : ''
                         }
                     },
                     scales: {
-                        x: { grid: { display: false }, ticks: { color: '#64748B', font: { size: 10 } } },
-                        y: { grace: '15%', grid: { borderDash: [4, 4], color: 'rgba(100,116,139,0.15)' }, ticks: { color: '#64748B', callback: v => v.toLocaleString('pt-BR') } }
+                        x: { grid: { display: false }, ticks: { color: chartTextColor(), font: { size: 10 } } },
+                        y: { grace: '15%', grid: { borderDash: [4, 4], color: 'rgba(100,116,139,0.15)' }, ticks: { color: chartTextColor(), callback: v => formatNumber(v) } }
                     }
                 }
             });
@@ -4269,24 +4203,24 @@ document.addEventListener('DOMContentLoaded', () => {
             .sort((a, b) => a.sortDate.localeCompare(b.sortDate));
 
         if (buyTxs.length === 0) {
-            purchasesTbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:20px; color:#64748B;">Nenhuma compra registrada.</td></tr>';
+            purchasesTbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:20px; color:var(--text-tertiary);">Nenhuma compra registrada.</td></tr>';
         } else {
             let html = '';
             buyTxs.forEach(t => {
                 const unitPrice = t.quant > 0 ? Math.abs(t.value / t.quant) : 0;
                 html += `<tr>
                     <td>${t.dateStr}</td>
-                    <td style="text-align:right;">${t.quant.toLocaleString('pt-BR')}</td>
-                    <td style="text-align:right;">${unitPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="text-align:right;">${Math.abs(t.value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                    <td style="text-align:right;">${formatNumber(t.quant)}</td>
+                    <td style="text-align:right;">${formatCurrency(unitPrice)}</td>
+                    <td style="text-align:right;">${formatCurrency(Math.abs(t.value))}</td>
                 </tr>`;
             });
             // Average row
             html += `<tr class="raiox-avg-row">
                 <td>Preço Médio</td>
-                <td style="text-align:right;">${quant.toLocaleString('pt-BR')}</td>
-                <td style="text-align:right;">${avgPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                <td style="text-align:right;">${investedVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                <td style="text-align:right;">${formatNumber(quant)}</td>
+                <td style="text-align:right;">${formatCurrency(avgPrice)}</td>
+                <td style="text-align:right;">${formatCurrency(investedVal)}</td>
             </tr>`;
             purchasesTbody.innerHTML = html;
         }
@@ -4296,7 +4230,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const sortedMonths = Object.keys(monthlyReturns).sort();
 
         if (sortedMonths.length === 0) {
-            rentabTbody.innerHTML = '<tr><td colspan="15" style="text-align:center; padding:20px; color:#64748B;">Sem dados de rentabilidade.</td></tr>';
+            rentabTbody.innerHTML = '<tr><td colspan="15" style="text-align:center; padding:20px; color:var(--text-tertiary);">Sem dados de rentabilidade.</td></tr>';
         } else {
             const byYear = {};
             sortedMonths.forEach(m => {
@@ -4370,6 +4304,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-modal-close]').forEach(dot => {
         dot.addEventListener('click', () => {
             const modalId = dot.getAttribute('data-modal-close');
+            if (modalId === 'config-modal' && isFirstRun) return;
             const modal = document.getElementById(modalId);
             if (modal) modal.classList.add('hidden');
         });
@@ -4472,6 +4407,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.api.onDownloadProgress) {
             window.api.onDownloadProgress((percent) => {
                 updateProgressFill.style.width = `${percent}%`;
+                updateProgressTrack.setAttribute('aria-valuenow', String(Math.round(Math.min(100, Math.max(0, percent)))));
             });
         }
 
@@ -4496,30 +4432,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ==== METODOS AUXILIARES: FOCO NA CONSTRUÇÃO ====
     function getMagicNumberInfo(ticker, currentPrice, quant) {
-        let magicNumber = 0;
-        let avgMonthYield = 0;
-        if (window.dashboardState && window.dashboardState.yieldTransactions) {
-            const yieldsForAsset = window.dashboardState.yieldTransactions.filter(t => t.ticker === ticker && t.quant > 0);
-            if (yieldsForAsset.length > 0) {
-                let monthlyMap = {};
-                yieldsForAsset.forEach(t => {
-                    if (!monthlyMap[t.monthKey]) monthlyMap[t.monthKey] = [];
-                    monthlyMap[t.monthKey].push(t.valTotal / t.quant);
-                });
-                let months = Object.keys(monthlyMap).sort().slice(-12);
-                if (months.length > 0) {
-                    let sumAvg = 0;
-                    months.forEach(m => {
-                        sumAvg += monthlyMap[m].reduce((a, b) => a + b, 0) / monthlyMap[m].length;
-                    });
-                    avgMonthYield = sumAvg / months.length;
-                    if (avgMonthYield > 0 && currentPrice > 0) {
-                        magicNumber = Math.ceil(currentPrice / avgMonthYield);
-                    }
-                }
-            }
-        }
-        return { magicNumber, avgMonthYield };
+        const result = IncomeCore.perQuotaIncome(
+            window.dashboardState?.allYields || [],
+            {ticker, endDate: incomeAnchorDate(), currentPrice});
+        return {magicNumber: result.magicNumber, avgMonthYield: result.monthlyAveragePerQuota};
     }
 
     function renderConstructionView() {
@@ -4620,8 +4536,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const sortedPriorities = [...prioridadeList].sort((a, b) => b.progressPct - a.progressPct);
         const nextTarget = sortedPriorities[0];
 
-        const costFormatted = nextTarget.costToComplete.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-        const pctFormatted = nextTarget.progressPct.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        const costFormatted = formatCurrency(nextTarget.costToComplete);
+        const pctFormatted = formatDecimal(nextTarget.progressPct, 0, 0);
 
         wrapper.innerHTML = `
             <div class="suggested-action-card">
@@ -4697,23 +4613,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
             card.innerHTML = `
                 <div class="construction-card-left">
-                    <span class="construction-ticker" data-action="openRaioXModal" data-arg="${escapeHtml(asset.ticker)}">${escapeHtml(asset.ticker)}</span>
+                    <button type="button" class="construction-ticker" data-action="openRaioXModal" data-arg="${escapeHtml(asset.ticker)}" aria-label="Abrir Raio-X de ${escapeHtml(asset.ticker)}">${escapeHtml(asset.ticker)}</button>
                     <span class="construction-quotas">${asset.quant} / ${asset.magicNumber} cotas</span>
                 </div>
                 
                 <div class="construction-card-middle">
                     <div class="construction-progress-header">
                         <span>Rumo ao número mágico</span>
-                        <span>${asset.progressPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%</span>
+                        <span>${formatNumber(asset.progressPct, {maximumFractionDigits: 0})}%</span>
                     </div>
-                    <div class="construction-progress-bar-track">
+                    <div class="construction-progress-bar-track" role="progressbar" aria-label="Progresso de ${escapeHtml(asset.ticker)} para o número mágico" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(100, Math.max(0, asset.progressPct)))}">
                         <div class="construction-progress-bar-fill ${asset.fillClass}" style="width: ${asset.progressPct}%"></div>
                     </div>
                     <div class="construction-badge ${asset.badgeClass}">${asset.badgeText}</div>
                 </div>
                 
                 <div class="construction-card-right">
-                    <div class="construction-price">${asset.currentPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</div>
+                    <div class="construction-price">${formatCurrency(asset.currentPrice)}</div>
                     <div class="construction-trend ${trendClass}" style="margin-top: 2px;">${trendSign} ${Math.abs(asset.pctDiff).toFixed(1)}%</div>
                     <div class="construction-bars">
                         <div class="bar bar-1 ${activeBars >= 1 ? 'active' : ''}"></div>
@@ -4730,7 +4646,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Antigravity GSAP entry animation for the cards
         if (typeof gsap !== 'undefined') {
             const cards = container.querySelectorAll('.construction-card');
-            gsap.fromTo(cards, 
+            if (!reducedMotion()) gsap.fromTo(cards,
                 { y: 15, opacity: 0 }, 
                 { y: 0, opacity: 1, duration: 0.4, stagger: 0.05, ease: "power2.out" }
             );
@@ -4871,14 +4787,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Atualiza KPIs
         const elPat = document.getElementById('val-acoes-patrimonio');
-        if (elPat) elPat.textContent = totalPatrimonio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elPat) elPat.textContent = formatCurrency(totalPatrimonio);
 
         const elInv = document.getElementById('val-acoes-investido');
-        if (elInv) elInv.textContent = totalInvestido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elInv) elInv.textContent = formatCurrency(totalInvestido);
 
         const elLucro = document.getElementById('val-acoes-lucro');
         if (elLucro) {
-            elLucro.textContent = totalLucro.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            elLucro.textContent = formatCurrency(totalLucro);
             elLucro.className = `kpi-value ${totalLucro >= 0 ? 'positive' : 'negative'}`;
         }
 
@@ -4889,7 +4805,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const elProv = document.getElementById('val-acoes-proventos');
-        if (elProv) elProv.textContent = totalProventos.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elProv) elProv.textContent = formatCurrency(totalProventos);
 
         const elQtd = document.getElementById('val-acoes-qtd');
         if (elQtd) elQtd.textContent = items.length;
@@ -4928,8 +4844,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const actionBtn = (it.isManual || it.manualId)
                 ? `<div style="display:flex; justify-content:center; gap:6px;">
-                     <button class="action-icon-btn edit" data-action="editManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="Ações" title="Editar Lançamento">✏️</button>
-                     <button class="action-icon-btn delete" data-action="deleteManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="Ações" title="Excluir Lançamento">🗑️</button>
+                     <button type="button" class="action-icon-btn edit" data-action="editManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="Ações" title="Editar Lançamento" aria-label="Editar lançamento de ${escapeHtml(it.ticker)}">✏️</button>
+                     <button type="button" class="action-icon-btn delete" data-action="deleteManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="Ações" title="Excluir Lançamento" aria-label="Excluir lançamento de ${escapeHtml(it.ticker)}">🗑️</button>
                    </div>`
                 : `<span style="color: var(--text-tertiary); font-size: 0.75rem;">Importado B3</span>`;
 
@@ -4942,11 +4858,11 @@ document.addEventListener('DOMContentLoaded', () => {
                             ${badgeSource}
                         </div>
                     </td>
-                    <td>${it.quant.toLocaleString('pt-BR')}</td>
-                    <td>${it.pm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 600;">${it.currentPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 700; color: var(--text-primary);">${it.posicao.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${it.lucro.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                    <td>${formatNumber(it.quant)}</td>
+                    <td>${formatCurrency(it.pm)}</td>
+                    <td style="font-weight: 600;">${formatCurrency(it.currentPrice)}</td>
+                    <td style="font-weight: 700; color: var(--text-primary);">${formatCurrency(it.posicao)}</td>
+                    <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${formatCurrency(it.lucro)}</td>
                     <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${it.varPct.toFixed(2)}%</td>
                     <td style="color: var(--text-secondary);">${peso.toFixed(1)}%</td>
                     <td style="text-align: center;">${actionBtn}</td>
@@ -5041,14 +4957,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Atualiza KPIs
         const elPat = document.getElementById('val-etfs-patrimonio');
-        if (elPat) elPat.textContent = totalPatrimonio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elPat) elPat.textContent = formatCurrency(totalPatrimonio);
 
         const elInv = document.getElementById('val-etfs-investido');
-        if (elInv) elInv.textContent = totalInvestido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elInv) elInv.textContent = formatCurrency(totalInvestido);
 
         const elLucro = document.getElementById('val-etfs-lucro');
         if (elLucro) {
-            elLucro.textContent = totalLucro.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            elLucro.textContent = formatCurrency(totalLucro);
             elLucro.className = `kpi-value ${totalLucro >= 0 ? 'positive' : 'negative'}`;
         }
 
@@ -5096,8 +5012,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const actionBtn = (it.isManual || it.manualId)
                 ? `<div style="display:flex; justify-content:center; gap:6px;">
-                     <button class="action-icon-btn edit" data-action="editManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="ETFs" title="Editar Lançamento">✏️</button>
-                     <button class="action-icon-btn delete" data-action="deleteManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="ETFs" title="Excluir Lançamento">🗑️</button>
+                     <button type="button" class="action-icon-btn edit" data-action="editManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="ETFs" title="Editar Lançamento" aria-label="Editar lançamento de ${escapeHtml(it.ticker)}">✏️</button>
+                     <button type="button" class="action-icon-btn delete" data-action="deleteManualAsset" data-arg="${escapeHtml(it.manualId)}" data-second="ETFs" title="Excluir Lançamento" aria-label="Excluir lançamento de ${escapeHtml(it.ticker)}">🗑️</button>
                    </div>`
                 : `<span style="color: var(--text-tertiary); font-size: 0.75rem;">Importado B3</span>`;
 
@@ -5110,11 +5026,11 @@ document.addEventListener('DOMContentLoaded', () => {
                             ${badgeSource}
                         </div>
                     </td>
-                    <td>${it.quant.toLocaleString('pt-BR')}</td>
-                    <td>${it.pm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 600;">${it.currentPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 700; color: var(--text-primary);">${it.posicao.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${it.lucro.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                    <td>${formatNumber(it.quant)}</td>
+                    <td>${formatCurrency(it.pm)}</td>
+                    <td style="font-weight: 600;">${formatCurrency(it.currentPrice)}</td>
+                    <td style="font-weight: 700; color: var(--text-primary);">${formatCurrency(it.posicao)}</td>
+                    <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${formatCurrency(it.lucro)}</td>
                     <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${it.varPct.toFixed(2)}%</td>
                     <td style="color: var(--text-secondary);">${peso.toFixed(1)}%</td>
                     <td style="text-align: center;">${actionBtn}</td>
@@ -5189,14 +5105,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Atualiza KPIs
         const elPat = document.getElementById('val-rf-patrimonio');
-        if (elPat) elPat.textContent = totalPatrimonio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elPat) elPat.textContent = formatCurrency(totalPatrimonio);
 
         const elInv = document.getElementById('val-rf-investido');
-        if (elInv) elInv.textContent = totalInvestido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elInv) elInv.textContent = formatCurrency(totalInvestido);
 
         const elLucro = document.getElementById('val-rf-lucro');
         if (elLucro) {
-            elLucro.textContent = totalRendimento.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            elLucro.textContent = formatCurrency(totalRendimento);
             elLucro.className = `kpi-value ${totalRendimento >= 0 ? 'positive' : 'negative'}`;
         }
 
@@ -5230,8 +5146,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const isPos = it.rendimento >= 0;
             const actionBtn = it.isManual
                 ? `<div style="display:flex; justify-content:center; gap:6px;">
-                     <button class="action-icon-btn edit" data-action="editRendaFixa" data-arg="${escapeHtml(it.id)}" title="Editar">✏️</button>
-                     <button class="action-icon-btn delete" data-action="deleteRendaFixa" data-arg="${escapeHtml(it.id)}" title="Excluir">🗑️</button>
+                     <button type="button" class="action-icon-btn edit" data-action="editRendaFixa" data-arg="${escapeHtml(it.id)}" title="Editar" aria-label="Editar ${escapeHtml(it.nome)}">✏️</button>
+                     <button type="button" class="action-icon-btn delete" data-action="deleteRendaFixa" data-arg="${escapeHtml(it.id)}" title="Excluir" aria-label="Excluir ${escapeHtml(it.nome)}">🗑️</button>
                    </div>`
                 : `<span style="color: var(--text-tertiary); font-size: 0.75rem;">B3 Extrato</span>`;
 
@@ -5242,10 +5158,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td style="font-weight: 600; color: var(--text-secondary);">${escapeHtml(it.taxa)}</td>
                     <td>${escapeHtml(it.dataAplicacao)}</td>
                     <td>${escapeHtml(it.vencimento)}</td>
-                    <td>${it.valorInvestido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 700; color: var(--text-primary);">${it.valorAtual.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                    <td>${formatCurrency(it.valorInvestido)}</td>
+                    <td style="font-weight: 700; color: var(--text-primary);">${formatCurrency(it.valorAtual)}</td>
                     <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">
-                        ${isPos ? '+' : ''}${it.rendimento.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        ${isPos ? '+' : ''}${formatCurrency(it.rendimento)}
                         <span style="font-size:0.75rem; opacity:0.8;">(${isPos ? '+' : ''}${it.rendPct.toFixed(2)}%)</span>
                     </td>
                     <td style="text-align: center;">${actionBtn}</td>
@@ -5300,14 +5216,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Atualiza KPIs
         const elPat = document.getElementById('val-cripto-patrimonio');
-        if (elPat) elPat.textContent = totalPatrimonio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elPat) elPat.textContent = formatCurrency(totalPatrimonio);
 
         const elInv = document.getElementById('val-cripto-investido');
-        if (elInv) elInv.textContent = totalInvestido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        if (elInv) elInv.textContent = formatCurrency(totalInvestido);
 
         const elLucro = document.getElementById('val-cripto-lucro');
         if (elLucro) {
-            elLucro.textContent = totalLucro.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            elLucro.textContent = formatCurrency(totalLucro);
             elLucro.className = `kpi-value ${totalLucro >= 0 ? 'positive' : 'negative'}`;
         }
 
@@ -5356,16 +5272,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 <tr>
                     <td style="font-weight: 700; color: var(--text-primary);">${escapeHtml(it.nome)}</td>
                     <td><span class="sidebar-badge-pro" style="background: rgba(245, 158, 11, 0.15); color: #FBBF24;">${escapeHtml(it.simbolo)}</span></td>
-                    <td>${it.quant.toLocaleString('pt-BR', { maximumFractionDigits: 8 })}</td>
-                    <td>${it.pm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 600;">${it.currentPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="font-weight: 700; color: var(--text-primary);">${it.posicao.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                    <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${it.lucro.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                    <td>${formatNumber(it.quant, {maximumFractionDigits: 8})}</td>
+                    <td>${formatCurrency(it.pm)}</td>
+                    <td style="font-weight: 600;">${formatCurrency(it.currentPrice)}</td>
+                    <td style="font-weight: 700; color: var(--text-primary);">${formatCurrency(it.posicao)}</td>
+                    <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${formatCurrency(it.lucro)}</td>
                     <td style="color: ${isPos ? '#10B981' : '#EF4444'}; font-weight: 600;">${isPos ? '+' : ''}${it.varPct.toFixed(2)}%</td>
                     <td style="text-align: center;">
                         <div style="display:flex; justify-content:center; gap:6px;">
-                            <button class="action-icon-btn edit" data-action="editCripto" data-arg="${escapeHtml(it.id)}" title="Editar">✏️</button>
-                            <button class="action-icon-btn delete" data-action="deleteCripto" data-arg="${escapeHtml(it.id)}" title="Excluir">🗑️</button>
+                            <button type="button" class="action-icon-btn edit" data-action="editCripto" data-arg="${escapeHtml(it.id)}" title="Editar" aria-label="Editar ${escapeHtml(it.nome)}">✏️</button>
+                            <button type="button" class="action-icon-btn delete" data-action="deleteCripto" data-arg="${escapeHtml(it.id)}" title="Excluir" aria-label="Excluir ${escapeHtml(it.nome)}">🗑️</button>
                         </div>
                     </td>
                 </tr>

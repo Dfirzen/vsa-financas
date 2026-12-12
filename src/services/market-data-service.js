@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const fetch = require('node-fetch');
+const {fetchWithTimeout} = require('./http-fetch');
 const {writeJson} = require('./json-store');
 const {configService} = require('./config-service');
 const {monthlyClosesFromChart, monthlyReturnsFromCloses} = require('./market-series');
@@ -13,7 +13,7 @@ class MarketDataService {
         const app = options.basePath ? null : require('electron').app;
         this.basePath = options.basePath || (app ? app.getPath('userData') : path.join(require('os').homedir(), 'InvestAI'));
         this.cacheFile = path.join(this.basePath, 'data', 'quotes_cache.json');
-        this.fetch = options.fetch || fetch;
+        this.fetch = options.fetch || fetchWithTimeout;
         this.getConfig = options.getConfig || (() => configService.getConfig());
         this.now = options.now || Date.now;
         this.sleep = options.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));

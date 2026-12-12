@@ -2,11 +2,14 @@
  * IPC Handlers - Replaces Flask routes.
  * Each handler maps to a former API endpoint.
  */
-const { ipcMain, dialog } = require('electron');
+const { ipcMain, dialog, shell, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { pathToFileURL } = require('url');
-const { writeJson } = require('./services/json-store');
+const { writeJson, readJson, isPlainObject } = require('./services/json-store');
+const {readExtractFolder} = require('./services/extract-files');
+const {openExternalLink} = require('./services/external-links');
+const {validatePortfolioData, validateChatRequest, validateSessionId} = require('./services/ai-validation');
+const {trustedRendererUrl, assertTrustedSender} = require('./ipc-security');
 const GoalsCore = require('../renderer/goals-core');
 const { configService } = require('./services/config-service');
 const { marketDataService } = require('./services/market-data-service');
@@ -14,6 +17,7 @@ const { aiService } = require('./services/ai-service');
 const { dividendsService } = require('./services/dividends-service');
 const { strategyService } = require('./services/strategy-service');
 const { conversationsService } = require('./services/conversations-service');
+const { backupService, MAX_BACKUP_BYTES } = require('./services/backup-service');
 
 const DEFAULT_METAS = [
     {
@@ -69,21 +73,23 @@ function loadMetas() {
         writeJson(metasFile, defaults);
         return defaults;
     }
-    try {
-        const data = fs.readFileSync(metasFile, 'utf-8');
-        const original = JSON.parse(data);
-        if (!Array.isArray(original)) throw new Error('Formato inválido.');
-        const normalized = original.map(m => GoalsCore.normalize(m));
-        if (JSON.stringify(original) !== JSON.stringify(normalized)) {
-            const backup = metasFile + '.before-redesign.json';
-            if (!fs.existsSync(backup)) fs.copyFileSync(metasFile, backup);
-            writeJson(metasFile, normalized);
-        }
-        return normalized;
-    } catch (e) {
-        console.error(`Error loading metas: ${e}`);
-        throw new Error('Não foi possível ler as metas. O arquivo original foi preservado.');
+    const result = readJson(metasFile, {
+        fallback: DEFAULT_METAS.map(m => GoalsCore.normalize(m)),
+        validate: data => Array.isArray(data) && data.length <= 200 && data.every(m => isPlainObject(m) && typeof m.id === 'string' && m.id.length <= 128),
+        label: 'metas'
+    });
+    if (result.recovered) {
+        writeJson(metasFile, result.data);
+        return result.data;
     }
+    const original = result.data;
+    const normalized = original.map(m => GoalsCore.normalize(m));
+    if (JSON.stringify(original) !== JSON.stringify(normalized)) {
+        const backup = metasFile + '.before-redesign.json';
+        if (!fs.existsSync(backup)) fs.copyFileSync(metasFile, backup);
+        writeJson(metasFile, normalized);
+    }
+    return normalized;
 }
 
 function saveMetas(metas) {
@@ -102,15 +108,16 @@ function initAiFromConfig() {
         aiService.configure(
             cfg.ai_provider || 'gemini',
             cfg.ai_api_key || '',
-            cfg.user_name || ''
+            cfg.user_name || '',
+            cfg.ai_models || null
         );
     }
 }
 
 function registerIpcHandlers() {
-    const trustedURL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
+    const trustedURL = trustedRendererUrl(__dirname);
     const handle = (channel, callback) => ipcMain.handle(channel, (event, ...args) => {
-        if (event.senderFrame?.url !== trustedURL || event.senderFrame !== event.sender.mainFrame) throw new Error('Origem IPC não autorizada.');
+        assertTrustedSender(event, trustedURL);
         return callback(event, ...args);
     });
     const validateMeta = data => {
@@ -122,6 +129,8 @@ function registerIpcHandlers() {
         }
         if (data.icon !== undefined && (typeof data.icon !== 'string' || data.icon.length > 20)) throw new Error('Ícone inválido.');
     };
+    // Desfaz uma restauração de backup interrompida por queda anterior.
+    try { backupService.recoverInterrupted(); } catch (_) { /* perfil preservado; segue a abertura */ }
     // Initialize AI on startup
     initAiFromConfig();
 
@@ -135,15 +144,22 @@ function registerIpcHandlers() {
             if (safeCfg[field]) safeCfg[`${field}_masked`] = '••••' + safeCfg[field].slice(-4);
             safeCfg[field] = '';
         }
+        // Estado mascarado de cada provedor, sem expor chave alguma.
+        safeCfg.ai_api_keys_masked = {};
+        for (const [provider, key] of Object.entries(cfg.ai_api_keys || {})) {
+            if (key) safeCfg.ai_api_keys_masked[provider] = '••••' + key.slice(-4);
+        }
+        delete safeCfg.ai_api_keys;
         return safeCfg;
     });
 
     handle('save-config', async (_event, data) => {
         if (!data || typeof data !== 'object') throw new Error('Configuração inválida.');
-        // If API key came empty, keep the previous one
+        // Chave vazia mantém a já salva DO PROVEDOR SELECIONADO;
+        // as chaves dos outros provedores nunca são tocadas aqui.
         const currentCfg = configService.getConfig();
-        if (!data.ai_api_key && currentCfg.ai_api_key) {
-            data.ai_api_key = currentCfg.ai_api_key;
+        if (!data.ai_api_key && currentCfg.ai_api_keys?.[data.ai_provider || currentCfg.ai_provider]) {
+            data.ai_api_key = currentCfg.ai_api_keys[data.ai_provider || currentCfg.ai_provider];
         }
         if (!data.brapi_token && currentCfg.brapi_token) data.brapi_token = currentCfg.brapi_token;
         data.is_configured = true;
@@ -152,14 +168,12 @@ function registerIpcHandlers() {
 
         if (success) {
             // Reconfigure AI service with new settings
-            await aiService.configure(
-                configService.getConfig().ai_provider,
-                configService.getConfig().ai_api_key,
-                configService.getConfig().user_name
-            );
+            const savedCfg = configService.getConfig();
+            await aiService.configure(savedCfg.ai_provider, savedCfg.ai_api_key, savedCfg.user_name, savedCfg.ai_models);
         }
 
-        return { status: success ? 'success' : 'error' };
+        const protection = configService.credentialStatus();
+        return { status: success ? 'success' : 'error', credential_protection: protection, warning: protection.warning };
     });
 
     // ==========================================
@@ -221,43 +235,12 @@ function registerIpcHandlers() {
     // ==========================================
     // EXTRATO FILES
     // ==========================================
-    handle('get-extrato-files', () => {
+    handle('get-extrato-files', async () => {
         const cfg = configService.getConfig();
-        const folderPath = cfg.excel_folder_path || '';
-
-        if (!folderPath) return [];
-        if (!fs.existsSync(folderPath)) throw new Error('A pasta de extratos configurada não foi encontrada.');
-
-        try {
-            const stat = fs.statSync(folderPath);
-            if (!stat.isDirectory()) {
-                throw new Error('O caminho configurado não é uma pasta.');
-            }
-
-            const files = fs.readdirSync(folderPath);
-            const excelFiles = files.filter(file => {
-                const ext = path.extname(file).toLowerCase();
-                return !file.startsWith('~$') && (ext === '.xlsx' || ext === '.xls');
-            });
-
-            const result = [];
-            for (const file of excelFiles) {
-                const filePath = path.join(folderPath, file);
-                try {
-                    const buffer = fs.readFileSync(filePath);
-                    result.push({
-                        fileName: file,
-                        buffer: buffer
-                    });
-                } catch (err) {
-                    throw new Error('Não foi possível ler um dos extratos. Confira acesso aos arquivos da pasta B3.');
-                }
-            }
-            return result;
-        } catch (e) {
-            throw new Error('Não foi possível ler a pasta de extratos. Confira o caminho e as permissões dos arquivos.');
-        }
+        return readExtractFolder(cfg.excel_folder_path || '');
     });
+
+    handle('open-external', async (_event, url) => openExternalLink(url, shell));
 
     // ==========================================
     // MARKET DATA
@@ -294,69 +277,24 @@ function registerIpcHandlers() {
     // AI
     // ==========================================
     handle('ai-status', () => {
-        return { configured: aiService.isConfigured() };
+        return { configured: aiService.isConfigured(), ...aiService.modelInfo() };
     });
 
     handle('ai-analyze', async (_event, data) => {
+        const portfolioData = validatePortfolioData(data || {});
         const strategyText = strategyService.getCurrentStrategySummary();
-        return await aiService.analyzePortfolio(data || {}, strategyText);
+        return aiService.analyzePortfolio(portfolioData, strategyText);
     });
 
     handle('ai-chat', async (_event, data) => {
-        const sessionId = data.session_id || 'default';
-        const message = data.message || '';
-        const portfolioData = data.portfolio_data || null;
-        const conversationId = data.conversation_id || null;
-
-        if (!message) {
-            return { error: 'Message is required' };
-        }
-        if (typeof message !== 'string' || message.length > 30000) throw new Error('Mensagem inválida ou muito longa.');
+        const {sessionId, conversationId, message, portfolioData} = validateChatRequest(data);
         if (conversationId && !conversationsService.getAllConversations().some(c => c.id === conversationId)) throw new Error('Conversa não encontrada.');
-        if (conversationId) aiService.restoreSession(sessionId, conversationsService.getMessages(conversationId), portfolioData, strategyService.getCurrentStrategySummary());
-
-        // Persist user message
-        if (conversationId) {
-            conversationsService.appendMessage(conversationId, 'user', message);
-        }
-
+        if (conversationId) aiService.restoreSession(sessionId, conversationsService.getMessages(conversationId));
         const strategyText = strategyService.getCurrentStrategySummary();
         const result = await aiService.chat(sessionId, message, portfolioData, strategyText);
-
-        // Persist bot response
         if (conversationId && result.response) {
+            conversationsService.appendMessage(conversationId, 'user', message);
             conversationsService.appendMessage(conversationId, 'bot', result.response);
-        }
-
-        return result;
-    });
-
-    // ==========================================
-    // STRATEGY
-    // ==========================================
-    handle('get-strategy', () => {
-        return strategyService.loadStrategy();
-    });
-
-    handle('infer-strategy', async (_event, data) => {
-        const portfolioData = data.portfolio_data || {};
-        const metas = data.metas || [];
-
-        // Only re-infer if portfolio has changed
-        if (!strategyService.needsReInference(portfolioData, metas)) {
-            const existing = strategyService.loadStrategy();
-            return { strategy: existing.current.summary, cached: true };
-        }
-
-        const result = await aiService.inferStrategy(portfolioData);
-        if (result.strategy) {
-            const hash = strategyService.getPortfolioHash(portfolioData, metas);
-            strategyService.saveStrategy({
-                summary: result.strategy,
-                portfolioHash: hash,
-                portfolioData,
-                metas
-            });
         }
         return result;
     });
@@ -372,44 +310,91 @@ function registerIpcHandlers() {
         return conversationsService.getOrCreateActiveConversation();
     });
 
-    handle('get-conversation-messages', (_event, conversationId) => {
-        return conversationsService.getMessages(conversationId);
-    });
+    handle('get-conversation-messages', (_event, conversationId) => conversationsService.getMessages(validateSessionId(conversationId)));
 
-    handle('create-conversation', (_event, title) => {
-        return conversationsService.createConversation(title || null);
-    });
+    handle('create-conversation', (_event, title) => conversationsService.createConversation(typeof title === 'string' ? title.slice(0, 200) : null));
 
-    handle('set-active-conversation', (_event, conversationId) => {
-        return conversationsService.setActiveConversation(conversationId);
-    });
+    handle('set-active-conversation', (_event, conversationId) => conversationsService.setActiveConversation(validateSessionId(conversationId)));
 
     handle('delete-conversation', (_event, conversationId) => {
-        return conversationsService.deleteConversation(conversationId);
+        const id = validateSessionId(conversationId);
+        const deleted = conversationsService.deleteConversation(id);
+        if (deleted) aiService.clearSession(id);
+        return deleted;
     });
 
-    handle('rename-conversation', (_event, conversationId, newTitle) => {
-        return conversationsService.renameConversation(conversationId, newTitle);
+    handle('rename-conversation', (_event, conversationId, newTitle) => conversationsService.renameConversation(validateSessionId(conversationId), newTitle));
+
+    // ==========================================
+    // BACKUP / RESTAURAÇÃO DO PERFIL
+    // Inclui config (sem credenciais), metas, conversas, estratégia e
+    // chaves allowlist do localStorage. Não inclui chaves de API/token,
+    // caches nem extratos B3. Ver docs/backup-privacidade.md.
+    // ==========================================
+    try { backupService.setAppVersion(require('electron').app.getVersion()); } catch (_) { /* testes sem Electron */ }
+    const backupPassword = data => {
+        if (!data || typeof data !== 'object') throw new Error('Dados de backup inválidos.');
+        if (data.password !== undefined && data.password !== null && typeof data.password !== 'string') {
+            throw new Error('Senha de backup inválida.');
+        }
+        return data.password || null;
+    };
+
+    handle('backup-export', async (event, data) => {
+        const password = backupPassword(data);
+        const backup = backupService.create({renderer: data.renderer, password});
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        const stamp = backup.createdAt.slice(0, 10);
+        const result = await dialog.showSaveDialog(parent, {
+            title: 'Exportar backup do perfil',
+            defaultPath: `vsa-backup-${stamp}.vsa-backup.json`,
+            filters: [{name: 'Backup do VS&A', extensions: ['json']}]
+        });
+        if (result.canceled || !result.filePath) return {canceled: true};
+        fs.writeFileSync(result.filePath, backup.text, {encoding: 'utf8', mode: 0o600});
+        return {canceled: false, fileName: path.basename(result.filePath), encrypted: backup.encrypted, summary: backup.summary};
+    });
+
+    handle('backup-restore-prepare', async (event, data) => {
+        const password = backupPassword(data);
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        const result = await dialog.showOpenDialog(parent, {
+            title: 'Restaurar backup do perfil',
+            properties: ['openFile'],
+            filters: [{name: 'Backup do VS&A', extensions: ['json']}]
+        });
+        if (result.canceled || !result.filePaths.length) return {canceled: true};
+        const file = result.filePaths[0];
+        const stat = fs.statSync(file);
+        if (!stat.isFile() || stat.size > MAX_BACKUP_BYTES) throw new Error('Arquivo de backup inválido ou grande demais.');
+        const prepared = backupService.prepareRestore(fs.readFileSync(file), password);
+        return {canceled: false, fileName: path.basename(file), ...prepared};
+    });
+
+    handle('backup-restore-commit', async (_event, id) => {
+        if (typeof id !== 'string') throw new Error('Restauração inválida.');
+        const summary = backupService.commitRestore(id);
+        // Config/conversas em memória precisam refletir o perfil restaurado.
+        configService.reload();
+        const cfg = configService.getConfig();
+        await aiService.configure(cfg.ai_provider || 'gemini', cfg.ai_api_key || '', cfg.user_name || '');
+        return {status: 'success', summary};
+    });
+
+    handle('backup-restore-cancel', (_event, id) => {
+        if (typeof id === 'string') backupService.cancelRestore(id);
+        return {status: 'success'};
     });
 
     // ==========================================
     // NATIVE DIALOGS
     // ==========================================
-    handle('select-file', async (_event, options) => {
-        const result = await dialog.showOpenDialog({
-            properties: ['openFile'],
-            filters: options?.filters || [
-                { name: 'Excel', extensions: ['xlsx', 'xls'] },
-                { name: 'Todos', extensions: ['*'] }
-            ]
-        });
-        if (result.canceled || result.filePaths.length === 0) return null;
-        return result.filePaths[0];
-    });
-
-    handle('select-folder', async (_event) => {
-        const result = await dialog.showOpenDialog({
-            properties: ['openDirectory']
+    handle('select-folder', async (event) => {
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        const current = configService.getConfig().excel_folder_path;
+        const result = await dialog.showOpenDialog(parent, {
+            properties: ['openDirectory'],
+            defaultPath: current && fs.existsSync(current) ? current : undefined
         });
         if (result.canceled || result.filePaths.length === 0) return null;
         return result.filePaths[0];

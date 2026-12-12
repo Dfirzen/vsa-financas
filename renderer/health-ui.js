@@ -1,8 +1,8 @@
 (function(){
     'use strict';
     const KEY='vsa-health-rules-v1';
-    const money=value=>(Number(value)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-    const percent=value=>`${(Number(value)||0).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})}%`;
+    const money=value=>window.VsaFormat.formatCurrency(Number(value)||0);
+    const percent=value=>window.VsaFormat.formatPercent(Number(value)||0,1);
     const date=value=>value&&value.length===8?`${value.slice(6)}/${value.slice(4,6)}/${value.slice(0,4)}`:'—';
     function readRules(){try{return HealthCore.normalizeRules(JSON.parse(localStorage.getItem(KEY)||'{}'));}catch{return HealthCore.normalizeRules();}}
     function saveRules(rules){localStorage.setItem(KEY,JSON.stringify(HealthCore.normalizeRules(rules)));}
@@ -22,7 +22,7 @@
         const signals=document.getElementById('health-signals');signals.replaceChildren();
         for(const signal of report.signals){const card=node('article',`health-signal ${signal.level}`);card.append(node('span','health-signal-dot',''),node('div',''));card.lastChild.append(node('strong','',signal.title),node('p','',signal.detail));signals.append(card);}
         const allocation=document.getElementById('health-allocation');allocation.replaceChildren();
-        for(const item of report.allocation){const row=node('div','health-allocation-row');const heading=node('div','health-allocation-heading');heading.append(node('strong','',item.name),node('span','',`${money(item.value)} · ${percent(item.weight)}`));const track=node('div','health-allocation-track');const fill=node('span');fill.style.width=`${Math.min(100,item.weight)}%`;track.append(fill);row.append(heading,track);allocation.append(row);}
+        for(const item of report.allocation){const row=node('div','health-allocation-row');const heading=node('div','health-allocation-heading');heading.append(node('strong','',item.name),node('span','',`${money(item.value)} · ${percent(item.weight)}`));const track=node('div','health-allocation-track');track.setAttribute('role','progressbar');track.setAttribute('aria-label',`Peso de ${item.name} na carteira`);track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(Math.round(Math.min(100,Math.max(0,item.weight)))));const fill=node('span');fill.style.width=`${Math.min(100,item.weight)}%`;track.append(fill);row.append(heading,track);allocation.append(row);}
         if(!report.allocation.length)allocation.append(node('p','health-empty','Importe um extrato para visualizar a alocação.'));
         renderList('health-positive',report.contributions.positive,i=>money(i.priceGain),i=>i.ticker);
         renderList('health-negative',report.contributions.negative,i=>money(i.priceGain),i=>i.ticker);
@@ -31,7 +31,7 @@
         const rules=report.rules;document.getElementById('health-max-asset').value=rules.maxAssetPercent;document.getElementById('health-max-category').value=rules.maxCategoryPercent;document.getElementById('health-income-months').value=rules.incomeMonths;
     }
     function init(){
-        document.getElementById('health-save-rules')?.addEventListener('click',()=>{saveRules({maxAssetPercent:Number(document.getElementById('health-max-asset').value),maxCategoryPercent:Number(document.getElementById('health-max-category').value),incomeMonths:Number(document.getElementById('health-income-months').value)});render();});
+        document.getElementById('health-save-rules')?.addEventListener('click',()=>{saveRules({maxAssetPercent:Number(document.getElementById('health-max-asset').value),maxCategoryPercent:Number(document.getElementById('health-max-category').value),incomeMonths:Number(document.getElementById('health-income-months').value)});render();window.VsaA11y?.announce('Regras de saúde salvas.');});
         render();
     }
     window.HealthUI={render,readRules};

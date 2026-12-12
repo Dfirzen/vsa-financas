@@ -1,4 +1,4 @@
-const { _electron: electron } = require('playwright');
+const { _electron: electron } = require('@playwright/test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -30,7 +30,13 @@ async function launch() {
         assert.equal(config.ai_api_key,''); assert.equal(config.brapi_token,'');
         const disk = fs.readFileSync(path.join(profile,'data','config.json'),'utf8');
         assert.ok(!disk.includes('test-only-secret') && !disk.includes('test-only-token'));
-        assert.ok(JSON.parse(disk).ai_api_key_encrypted);
+        if (config.credential_protection?.available) {
+            assert.ok(JSON.parse(disk).ai_api_key_openai_encrypted);
+        } else {
+            assert.ok(config.credential_protection.warning);
+            assert.ok(config.credential_protection.sessionOnlyFields.includes('ai_api_key_openai'));
+            assert.equal(JSON.parse(disk).ai_api_key_openai_encrypted, undefined);
+        }
         await page.evaluate(async () => {
             const {meta} = await window.api.createMeta({title:'Meta teste',value_target:100});
             await window.api.updateMeta(meta.id,{title:'Meta editada',value_target:200});

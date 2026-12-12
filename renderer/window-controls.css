@@ -1,43 +1,15 @@
-.app-window-bar[hidden] { display: none; }
-
-body.windows-custom-frame .app-container,
-body.windows-custom-frame .app-main-wrapper {
-    min-height: calc(100vh - 38px);
+/* Windows custom frame: a barra de 38px é fixa no topo e o app shell
+   ocupa o restante da janela. Sidebar e topbar ficam fora da área
+   rolável (.main-content), então não dependem de sticky/fixed nem
+   saem da viewport quando o conteúdo desce. */
+body.windows-custom-frame .app-container {
+    margin-top: 38px;
+    height: calc(100dvh - 38px);
 }
 
 body.windows-custom-frame { padding-top: 0; }
 
-body.windows-custom-frame .app-container {
-    margin-top: 38px;
-}
-
-body.windows-custom-frame .app-sidebar,
-body.windows-custom-frame .app-topbar {
-    top: 38px;
-}
-
-body.windows-custom-frame .app-sidebar {
-    position: fixed;
-    left: 0;
-    top: 38px;
-    height: calc(100vh - 38px);
-    max-height: calc(100vh - 38px);
-    align-self: flex-start;
-    transition: none;
-}
-
-body.windows-custom-frame .app-main-wrapper {
-    margin-left: 260px;
-    width: calc(100% - 260px);
-}
-
-@media (max-width: 1200px) {
-    body.windows-custom-frame .app-main-wrapper { margin-left: 220px; width: calc(100% - 220px); }
-}
-
-@media (max-width: 800px) {
-    body.windows-custom-frame .app-main-wrapper { margin-left: 190px; width: calc(100% - 190px); }
-}
+.app-window-bar[hidden] { display: none; }
 
 .app-window-bar {
     height: 38px;

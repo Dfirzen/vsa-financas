@@ -21,24 +21,27 @@
     <link rel="stylesheet" href="health.css">
     <link rel="stylesheet" href="responsive.css">
     <link rel="stylesheet" href="window-controls.css">
+    <link rel="stylesheet" href="accessibility.css">
 </head>
 
 <body>
     <!-- Background Mesh Effect for Antigravity Vibe -->
-    <div class="mesh-bg">
+    <div class="mesh-bg" aria-hidden="true">
         <div class="orb orb-1"></div>
         <div class="orb orb-2"></div>
         <div class="orb orb-3"></div>
     </div>
 
+    <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
+
     <!-- Modal for Editing Metas -->
-    <div id="meta-modal" class="modal-overlay hidden">
+    <div id="meta-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div class="modal-content">
             <!-- Titlebar (Design System) -->
             <div class="modal-titlebar">
                 <div class="modal-titlebar-left">
                     <div class="modal-traffic-lights">
-                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="meta-modal" aria-label="Fechar janela interna" title="Fechar"></button>
+                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="meta-modal" aria-label="Fechar diálogo" title="Fechar"></button>
                         <button type="button" class="modal-dot modal-dot-yellow" data-window-action="minimize" aria-label="Minimizar janela" title="Minimizar"></button>
                         <button type="button" class="modal-dot modal-dot-green" data-window-action="toggle-maximize" aria-label="Maximizar janela" title="Maximizar"></button>
                     </div>
@@ -48,55 +51,58 @@
             <div class="modal-body">
                 <input type="hidden" id="edit-meta-id">
                 <div class="form-group">
-                    <label>Título da Meta</label>
+                    <label for="edit-meta-name">Título da Meta</label>
                     <input type="text" id="edit-meta-name" class="modal-input" maxlength="200" aria-label="Título da meta">
                 </div>
                 <div class="form-group">
-                    <label>Valor Objetivo (R$)</label>
+                    <label for="edit-meta-target">Valor Objetivo (R$)</label>
                     <input type="number" id="edit-meta-target" class="modal-input" step="0.01" min="0.01" aria-label="Valor objetivo">
                 </div>
                 <div class="form-group"><label for="edit-meta-kind">Como quero acompanhar</label><select id="edit-meta-kind" class="modal-input"><option value="recurring">Compromisso mensal</option><option value="annual">Objetivo anual</option><option value="milestone">Marco de longo prazo</option></select></div>
                 <div class="form-group"><label for="edit-meta-metric">O que medir</label><select id="edit-meta-metric" class="modal-input"><option value="purchases">Compras registradas na B3</option><option value="income">Renda mensal média de proventos</option><option value="wealth">Patrimônio importado a mercado</option><option value="manual">Valor que eu informo</option></select></div>
-                <div class="form-group" id="goal-year-field"><label for="edit-meta-year">Ano do objetivo</label><input id="edit-meta-year" class="modal-input" type="number" min="2000" max="2100"></div>
-                <div class="form-group" id="goal-start-field"><label for="edit-meta-start">Mês de início do compromisso (1 a 12)</label><input id="edit-meta-start" class="modal-input" type="number" min="1" max="12" value="1"></div>
-                <div class="form-group" id="goal-current-field"><label for="edit-meta-current">Progresso registrado (R$; acumulado no período)</label><input id="edit-meta-current" class="modal-input" type="number" min="0" step="0.01" value="0"></div>
+                <div class="form-group" id="goal-year-field"><label for="edit-meta-year">Ano do objetivo</label><input type="number" id="edit-meta-year" class="modal-input" min="2000" max="2100"></div>
+                <div class="form-group" id="goal-start-field"><label for="edit-meta-start">Mês de início do compromisso (1 a 12)</label><input type="number" id="edit-meta-start" class="modal-input" min="1" max="12" value="1"></div>
+                <div class="form-group" id="goal-current-field"><label for="edit-meta-current">Progresso registrado (R$; acumulado no período)</label><input type="number" id="edit-meta-current" class="modal-input" min="0" step="0.01" value="0"></div>
                 <p id="goal-editor-hint" class="goal-note"></p><p id="goal-editor-error" role="alert"></p>
             </div>
             <div class="modal-actions">
-                <button class="btn-outline btn-sm" id="btn-cancel-meta">Cancelar</button>
-                <button class="btn-primary btn-sm" id="btn-save-meta">Salvar</button>
+                <button type="button" class="btn-outline btn-sm" id="btn-cancel-meta">Cancelar</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-save-meta">Salvar</button>
             </div>
         </div>
     </div>
 
     <!-- Modal de Configurações (Redesign com Abas) -->
-    <div id="config-modal" class="modal-overlay hidden">
+    <div id="config-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="config-modal-title">
         <div class="modal-content config-modal-content">
             <!-- Titlebar (Design System) -->
             <div class="modal-titlebar">
                 <div class="modal-titlebar-left">
                     <div class="modal-traffic-lights">
-                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="config-modal" aria-label="Fechar janela interna" title="Fechar"></button>
+                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="config-modal" aria-label="Fechar diálogo" title="Fechar"></button>
                         <button type="button" class="modal-dot modal-dot-yellow" data-window-action="minimize" aria-label="Minimizar janela" title="Minimizar"></button>
                         <button type="button" class="modal-dot modal-dot-green" data-window-action="toggle-maximize" aria-label="Maximizar janela" title="Maximizar"></button>
                     </div>
-                    <span class="modal-titlebar-text">⚙️ Configurações</span>
+                    <span class="modal-titlebar-text" id="config-modal-title">⚙️ Configurações</span>
                 </div>
             </div>
 
             <!-- Tab Navigation Bar -->
-            <div class="config-tabs-bar">
-                <button class="config-tab-btn active" data-config-tab="perfil">
-                    <span class="config-tab-icon">👤</span> Perfil
+            <div class="config-tabs-bar" role="tablist" aria-label="Seções das configurações">
+                <button type="button" class="config-tab-btn active" data-config-tab="perfil" role="tab" id="config-tab-perfil" aria-controls="config-panel-perfil" aria-selected="true">
+                    <span class="config-tab-icon" aria-hidden="true">👤</span> Perfil
                 </button>
-                <button class="config-tab-btn" data-config-tab="extrato">
-                    <span class="config-tab-icon">📄</span> Extrato B3
+                <button type="button" class="config-tab-btn" data-config-tab="extrato" role="tab" id="config-tab-extrato" aria-controls="config-panel-extrato" aria-selected="false">
+                    <span class="config-tab-icon" aria-hidden="true">📄</span> Extrato B3
                 </button>
-                <button class="config-tab-btn" data-config-tab="ia">
-                    <span class="config-tab-icon">🧠</span> Inteligência Artificial
+                <button type="button" class="config-tab-btn" data-config-tab="ia" role="tab" id="config-tab-ia" aria-controls="config-panel-ia" aria-selected="false">
+                    <span class="config-tab-icon" aria-hidden="true">🧠</span> Inteligência Artificial
                 </button>
-                <button class="config-tab-btn" data-config-tab="sobre">
-                    <span class="config-tab-icon">ℹ️</span> Sobre
+                <button type="button" class="config-tab-btn" data-config-tab="dados" role="tab" id="config-tab-dados" aria-controls="config-panel-dados" aria-selected="false">
+                    <span class="config-tab-icon" aria-hidden="true">🗄️</span> Dados
+                </button>
+                <button type="button" class="config-tab-btn" data-config-tab="sobre" role="tab" id="config-tab-sobre" aria-controls="config-panel-sobre" aria-selected="false">
+                    <span class="config-tab-icon" aria-hidden="true">ℹ️</span> Sobre
                 </button>
             </div>
 
@@ -104,13 +110,13 @@
             <div class="config-panels-container">
 
                 <!-- ===== ABA 1: Perfil ===== -->
-                <div class="config-tab-panel active" id="config-panel-perfil">
+                <div class="config-tab-panel active" id="config-panel-perfil" role="tabpanel" aria-labelledby="config-tab-perfil">
                     <!-- Nome -->
                     <div class="config-section">
-                        <span class="config-section-label">COMO O APP DEVE TE CHAMAR?</span>
+                        <label class="config-section-label" for="config-user-name">COMO O APP DEVE TE CHAMAR?</label>
                         <div class="config-input-wrapper">
                             <span class="config-input-icon">👤</span>
-                            <input type="text" id="config-user-name" class="modal-input config-input-with-icon" placeholder="Ex: Diego">
+                            <input type="text" id="config-user-name" aria-label="Como o aplicativo deve te chamar" class="modal-input config-input-with-icon" placeholder="Ex: Diego">
                         </div>
                         <span class="form-hint">Este nome será usado nos cumprimentos e relatórios do sistema.</span>
                     </div>
@@ -119,15 +125,15 @@
                     <div class="config-section">
                         <span class="config-section-label">APARÊNCIA</span>
                         <div class="config-theme-cards">
-                            <button class="config-theme-card" data-theme="light">
+                            <button type="button" class="config-theme-card" data-theme="light" aria-pressed="false">
                                 <span class="config-theme-icon" style="color: #f59e0b;">☀️</span>
                                 <span class="config-theme-name">Claro</span>
                             </button>
-                            <button class="config-theme-card active" data-theme="dark">
+                            <button type="button" class="config-theme-card active" data-theme="dark" aria-pressed="false">
                                 <span class="config-theme-icon" style="color: #60a5fa;">🌙</span>
                                 <span class="config-theme-name">Escuro</span>
                             </button>
-                            <button class="config-theme-card" data-theme="system">
+                            <button type="button" class="config-theme-card" data-theme="system" aria-pressed="false">
                                 <span class="config-theme-icon" style="color: #8892a4;">🖥️</span>
                                 <span class="config-theme-name">Sistema</span>
                             </button>
@@ -137,24 +143,23 @@
                     <!-- Moeda padrão -->
                     <div class="config-section">
                         <span class="config-section-label">MOEDA PADRÃO</span>
-                        <div class="config-currency-dropdown">
+                        <div class="config-currency-dropdown" aria-label="Moeda fixa do aplicativo">
                             <span class="config-currency-icon">R$</span>
                             <span class="config-currency-text">Real Brasileiro (BRL)</span>
-                            <span class="config-currency-arrow">▼</span>
                         </div>
                     </div>
                 </div>
 
                 <!-- ===== ABA 2: Extrato B3 ===== -->
-                <div class="config-tab-panel" id="config-panel-extrato">
+                <div class="config-tab-panel" id="config-panel-extrato" role="tabpanel" aria-labelledby="config-tab-extrato">
                     <!-- Arquivo do extrato -->
                     <div class="config-section">
-                        <span class="config-section-label">PASTA DOS EXTRATOS B3</span>
+                        <label class="config-section-label" for="config-excel-path">PASTA DOS EXTRATOS B3</label>
                         <div class="config-file-input-row">
-                            <input type="text" id="config-excel-path" class="modal-input config-file-input" placeholder="Ex: C:\Users\Diego\Downloads\Extratos B3">
-                            <button class="config-file-browse-btn" id="btn-browse-excel" title="Procurar pasta">📂</button>
+                            <input type="text" id="config-excel-path" aria-label="Pasta dos extratos B3" class="modal-input config-file-input" placeholder="Ex: /home/usuario/Extratos B3 ou C:\Extratos B3">
+                            <button type="button" class="config-file-browse-btn" id="btn-browse-excel" title="Procurar pasta" aria-label="Procurar pasta de extratos">📂</button>
                         </div>
-                        <span class="form-hint">Caminho da pasta que contém seus extratos anuais da B3 (.xlsx). O app consolidará todos automaticamente.</span>
+                        <span class="form-hint">Caminho da pasta que contém seus extratos anuais da B3 (.xlsx). O app consolidará todos automaticamente (.xlsx/.xls).</span>
                     </div>
 
                     <!-- Última sincronização -->
@@ -165,10 +170,10 @@
                                 <span class="config-sync-icon">🕐</span>
                                 <div class="config-sync-text">
                                     <span class="config-sync-date" id="config-sync-date">Nunca sincronizado</span>
-                                    <span class="config-sync-status" id="config-sync-status">—</span>
+                                    <span class="config-sync-status" id="config-sync-status" role="status">—</span>
                                 </div>
                             </div>
-                            <button class="config-sync-btn" id="btn-config-sync">
+                            <button type="button" class="config-sync-btn" id="btn-config-sync">
                                 🔄 Sincronizar agora
                             </button>
                         </div>
@@ -193,8 +198,8 @@
                                 </table>
                             </div>
                             <div class="config-override-add-row">
-                                <input type="text" id="config-override-ticker" class="modal-input" placeholder="Ex: VGIA11" style="text-transform: uppercase; width: 130px;" maxlength="10">
-                                <select id="config-override-class" class="modal-input" style="width: 150px;">
+                                <input type="text" id="config-override-ticker" aria-label="Ticker para classificação manual" class="modal-input" placeholder="Ex: VGIA11" style="text-transform: uppercase; width: 130px;" maxlength="10">
+                                <select id="config-override-class" aria-label="Categoria manual do ativo" class="modal-input" style="width: 150px;">
                                     <option value="FIIs">FIIs</option>
                                     <option value="Ações">Ações</option>
                                     <option value="ETFs">ETFs</option>
@@ -208,25 +213,35 @@
                 </div>
 
                 <!-- ===== ABA 3: Inteligência Artificial ===== -->
-                <div class="config-tab-panel" id="config-panel-ia">
+                <div class="config-tab-panel" id="config-panel-ia" role="tabpanel" aria-labelledby="config-tab-ia">
                     <!-- Provedor de IA -->
                     <div class="config-section">
                         <span class="config-section-label">PROVEDOR DE IA</span>
                         <div class="ai-provider-selector">
-                            <button class="provider-btn active" data-provider="gemini">
+                            <button type="button" class="provider-btn active" data-provider="gemini" aria-pressed="false">
                                 <span class="provider-icon">✨</span>
                                 <span class="provider-name">Gemini</span>
                                 <span class="provider-model">gemini-2.0-flash</span>
                             </button>
-                            <button class="provider-btn" data-provider="openai">
+                            <button type="button" class="provider-btn" data-provider="openai" aria-pressed="false">
                                 <span class="provider-icon">🟢</span>
                                 <span class="provider-name">ChatGPT</span>
                                 <span class="provider-model">gpt-4o-mini</span>
                             </button>
-                            <button class="provider-btn" data-provider="anthropic">
+                            <button type="button" class="provider-btn" data-provider="anthropic" aria-pressed="false">
                                 <span class="provider-icon">🟠</span>
                                 <span class="provider-name">Claude</span>
-                                <span class="provider-model">claude-3.5-sonnet</span>
+                                <span class="provider-model">claude-3-5-sonnet-latest</span>
+                            </button>
+                            <button type="button" class="provider-btn" data-provider="nvidia" aria-pressed="false">
+                                <span class="provider-icon">🟩</span>
+                                <span class="provider-name">Nvidia</span>
+                                <span class="provider-model">nvidia/nemotron-3-super-120b-a12b</span>
+                            </button>
+                            <button type="button" class="provider-btn" data-provider="meta" aria-pressed="false">
+                                <span class="provider-icon">♾️</span>
+                                <span class="provider-name">Meta</span>
+                                <span class="provider-model">muse-spark-1.3</span>
                             </button>
                         </div>
                         <input type="hidden" id="config-ai-provider" value="gemini">
@@ -234,28 +249,65 @@
 
                     <!-- API Key -->
                     <div class="config-section">
-                        <span class="config-section-label" id="config-api-key-label">API KEY DO GEMINI</span>
+                        <label class="config-section-label" id="config-api-key-label" for="config-ai-key">API KEY DO GEMINI</label>
                         <div class="config-apikey-row">
-                            <input type="password" id="config-ai-key" class="modal-input config-apikey-input" placeholder="Cole sua API Key aqui">
-                            <button class="config-apikey-toggle" id="config-apikey-toggle" title="Mostrar/Ocultar">👁️</button>
-                            <span class="config-key-status" id="config-key-status"></span>
+                            <input type="password" id="config-ai-key" aria-label="Chave de API do provedor de IA" class="modal-input config-apikey-input" placeholder="Cole sua API Key aqui">
+                            <button type="button" class="config-apikey-toggle" id="config-apikey-toggle" title="Mostrar/Ocultar" aria-label="Mostrar ou ocultar chave de API">👁️</button>
+                            <span class="config-key-status" id="config-key-status" role="status"></span>
                         </div>
                         <span class="form-hint" id="config-api-key-hint">Gere gratuitamente em <a href="https://aistudio.google.com/apikey" target="_blank" style="color: var(--primary-color);">aistudio.google.com/apikey</a></span>
                     </div>
 
+                    <!-- Modelo de IA (configurável por provedor) -->
+                    <div class="config-section">
+                        <label class="config-section-label" id="config-ai-model-label" for="config-ai-model">MODELO DE IA</label>
+                        <input type="text" id="config-ai-model" class="modal-input" placeholder="Padrão do provedor" maxlength="128" autocomplete="off" spellcheck="false" aria-describedby="config-ai-model-hint">
+                        <span class="form-hint" id="config-ai-model-hint">Deixe vazio para usar o modelo padrão. Se o provedor aposentar o modelo, informe aqui o identificador atual sem precisar atualizar o VS&A. Cada provedor guarda o seu modelo e a sua própria chave.</span>
+                    </div>
+
                     <!-- brapi.dev Token -->
                     <div class="config-section">
-                        <span class="config-section-label">TOKEN BRAPI.DEV (COTAÇÕES)</span>
+                        <label class="config-section-label" for="config-brapi-token">TOKEN BRAPI.DEV (COTAÇÕES)</label>
                         <div class="config-apikey-row">
-                            <input type="password" id="config-brapi-token" class="modal-input config-apikey-input" placeholder="Cole seu token da brapi.dev aqui">
-                            <button class="config-apikey-toggle" id="config-brapi-toggle" title="Mostrar/Ocultar">👁️</button>
+                            <input type="password" id="config-brapi-token" aria-label="Token da Brapi para cotações" class="modal-input config-apikey-input" placeholder="Cole seu token da brapi.dev aqui">
+                            <button type="button" class="config-apikey-toggle" id="config-brapi-toggle" title="Mostrar/Ocultar" aria-label="Mostrar ou ocultar token da Brapi">👁️</button>
                         </div>
                         <span class="form-hint">Crie uma conta gratuita em <a href="https://brapi.dev" target="_blank" style="color: var(--primary-color);">brapi.dev</a> para gerar seu token (15.000 req/mês grátis). Necessário para atualizar cotações em tempo real.</span>
                     </div>
                 </div>
 
+                <!-- ===== ABA: Dados (backup e conciliação) ===== -->
+                <div class="config-tab-panel" id="config-panel-dados" role="tabpanel" aria-labelledby="config-tab-dados">
+                    <div class="config-section">
+                        <span class="config-section-label">BACKUP DO PERFIL</span>
+                        <span class="form-hint">Inclui configurações, metas, conversas com a Kaguya, estratégia salva, cadastros manuais, registros de IR, regras de saúde, última análise e preferências. <strong>Não inclui</strong> chaves de API/token, caches de cotações nem os arquivos de extrato da B3 (faça backup deles separadamente). Ao restaurar neste computador, suas chaves atuais são preservadas; em outro computador, será preciso reconfigurá-las.</span>
+                        <div class="config-apikey-row" style="margin-top: 10px;">
+                            <input type="password" id="backup-password" aria-label="Senha do backup" class="modal-input config-apikey-input" placeholder="Senha do backup (opcional na exportação; exigida se o backup tiver senha)" autocomplete="new-password">
+                        </div>
+                        <div class="config-apikey-row" style="margin-top: 8px;">
+                            <input type="password" id="backup-password-confirm" aria-label="Confirmar senha do backup" class="modal-input config-apikey-input" placeholder="Confirmar senha (só para exportar com senha)" autocomplete="new-password">
+                        </div>
+                        <span class="form-hint">Com senha, o arquivo é criptografado (AES-256-GCM, chave derivada por scrypt). A senha não é armazenada: se esquecê-la, o backup não poderá ser aberto. Sem senha, o arquivo vai em texto legível com verificação de integridade — guarde-o em local seguro.</span>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+                            <button type="button" class="btn-outline btn-sm" id="btn-backup-export">Exportar backup…</button>
+                            <button type="button" class="btn-outline btn-sm" id="btn-backup-restore">Restaurar backup…</button>
+                        </div>
+                        <span class="form-hint" id="backup-status" role="status" aria-live="polite"></span>
+                    </div>
+
+                    <div class="config-section">
+                        <span class="config-section-label">CONCILIAÇÃO COM EXTRATO DE POSIÇÃO B3</span>
+                        <span class="form-hint">Importe a planilha de posição custodiada (.xlsx, .xls, .csv ou .txt) para comparar as quantidades com a posição calculada das movimentações. Cabeçalhos aceitos: Produto/Ativo/Código de Negociação/Ticker + Quantidade/Quantidade Total/Qtd/Saldo/Posição (Instituição é opcional). A comparação é só um relatório: nenhum dado é alterado automaticamente.</span>
+                        <div style="margin-top: 10px;">
+                            <input type="file" id="position-file" accept=".xlsx,.xls,.csv,.txt,.tsv" aria-label="Arquivo do extrato de posição">
+                        </div>
+                        <span class="form-hint" id="position-status" role="status" aria-live="polite"></span>
+                        <div id="position-result" style="margin-top: 10px; overflow-x: auto;"></div>
+                    </div>
+                </div>
+
                 <!-- ===== ABA 4: Sobre ===== -->
-                <div class="config-tab-panel" id="config-panel-sobre">
+                <div class="config-tab-panel" id="config-panel-sobre" role="tabpanel" aria-labelledby="config-tab-sobre">
                     <!-- Identidade do app -->
                     <div class="config-about-identity">
                         <div class="config-about-logo">
@@ -268,7 +320,7 @@
                     </div>
 
                     <!-- Changelog -->
-                    <button class="config-changelog-btn" id="btn-toggle-changelog">
+                    <button type="button" class="config-changelog-btn" id="btn-toggle-changelog">
                         📋 Ver novidades desta versão
                     </button>
                     <div id="changelog-content" class="changelog-content hidden">
@@ -282,7 +334,7 @@
                         <span class="config-section-label">ATUALIZAÇÕES</span>
                         <div style="display: flex; align-items: center; justify-content: space-between;">
                             <span class="form-hint" style="margin-top: 0;">O aplicativo verifica atualizações automaticamente, mas você pode forçar a checagem.</span>
-                            <button class="btn-outline btn-sm" id="btn-check-updates">🔄 Checar Agora</button>
+                            <button type="button" class="btn-outline btn-sm" id="btn-check-updates">🔄 Checar Agora</button>
                         </div>
                     </div>
 
@@ -296,8 +348,8 @@
 
             <!-- Fixed Footer -->
             <div class="config-modal-footer">
-                <button class="btn-outline btn-sm" id="btn-cancel-config">Cancelar</button>
-                <button class="btn-primary btn-sm config-save-btn" id="btn-save-config">
+                <button type="button" class="btn-outline btn-sm" id="btn-cancel-config">Cancelar</button>
+                <button type="button" class="btn-primary btn-sm config-save-btn" id="btn-save-config">
                     💾 Salvar Configurações
                 </button>
             </div>
@@ -326,44 +378,44 @@
                 </div>
             </div>
 
-            <nav class="sidebar-menu">
+            <nav class="sidebar-menu" aria-label="Navegação principal">
                 <!-- Visão Executiva (Cockpit Consolidado) -->
-                <button class="sidebar-item nav-item active" data-target="visao-executiva" id="nav-btn-executiva">
-                    <span class="sidebar-icon">📊</span>
+                <button type="button" class="sidebar-item nav-item active" data-target="visao-executiva" id="nav-btn-executiva" aria-current="page">
+                    <span class="sidebar-icon" aria-hidden="true">📊</span>
                     <span class="sidebar-label">Visão Executiva</span>
                     <span class="sidebar-badge-pro">Exec</span>
                 </button>
-                <button class="sidebar-item nav-item" data-target="saude-carteira" id="nav-health-center">
-                    <span class="sidebar-icon">🩺</span>
+                <button type="button" class="sidebar-item nav-item" data-target="saude-carteira" id="nav-health-center">
+                    <span class="sidebar-icon" aria-hidden="true">🩺</span>
                     <span class="sidebar-label">Saúde da Carteira</span>
                 </button>
 
                 <!-- Grupo Expansível: Meus Investimentos -->
                 <div class="sidebar-group open" id="group-meus-investimentos">
-                    <button class="sidebar-group-header" id="btn-toggle-investimentos" type="button">
-                        <span class="sidebar-icon">📂</span>
+                    <button class="sidebar-group-header" id="btn-toggle-investimentos" type="button" aria-expanded="true" aria-controls="sidebar-investimentos-submenu">
+                        <span class="sidebar-icon" aria-hidden="true">📂</span>
                         <span class="sidebar-label">Meus Investimentos</span>
-                        <span class="sidebar-chevron">▾</span>
+                        <span class="sidebar-chevron" aria-hidden="true">▾</span>
                     </button>
-                    <div class="sidebar-submenu">
-                        <button class="sidebar-subitem nav-item" data-target="visao-geral" title="Fundos Imobiliários">
-                            <span class="subitem-bullet fii-bullet">🏢</span>
+                    <div class="sidebar-submenu" id="sidebar-investimentos-submenu">
+                        <button type="button" class="sidebar-subitem nav-item" data-target="visao-geral" title="Fundos Imobiliários">
+                            <span aria-hidden="true" class="subitem-bullet fii-bullet">🏢</span>
                             <span class="subitem-label">Fundos Imobiliários</span>
                         </button>
-                        <button class="sidebar-subitem nav-item" data-target="screen-acoes" title="Ações">
-                            <span class="subitem-bullet acoes-bullet">📈</span>
+                        <button type="button" class="sidebar-subitem nav-item" data-target="screen-acoes" title="Ações">
+                            <span aria-hidden="true" class="subitem-bullet acoes-bullet">📈</span>
                             <span class="subitem-label">Ações</span>
                         </button>
-                        <button class="sidebar-subitem nav-item" data-target="screen-etfs" title="ETFs">
-                            <span class="subitem-bullet etfs-bullet">🌐</span>
+                        <button type="button" class="sidebar-subitem nav-item" data-target="screen-etfs" title="ETFs">
+                            <span aria-hidden="true" class="subitem-bullet etfs-bullet">🌐</span>
                             <span class="subitem-label">ETFs</span>
                         </button>
-                        <button class="sidebar-subitem nav-item" data-target="screen-renda-fixa" title="Renda Fixa">
-                            <span class="subitem-bullet rf-bullet">🏦</span>
+                        <button type="button" class="sidebar-subitem nav-item" data-target="screen-renda-fixa" title="Renda Fixa">
+                            <span aria-hidden="true" class="subitem-bullet rf-bullet">🏦</span>
                             <span class="subitem-label">Renda Fixa</span>
                         </button>
-                        <button class="sidebar-subitem nav-item" data-target="screen-cripto" title="Criptomoedas">
-                            <span class="subitem-bullet cripto-bullet">🪙</span>
+                        <button type="button" class="sidebar-subitem nav-item" data-target="screen-cripto" title="Criptomoedas">
+                            <span aria-hidden="true" class="subitem-bullet cripto-bullet">🪙</span>
                             <span class="subitem-label">Criptomoedas</span>
                         </button>
                     </div>
@@ -372,31 +424,31 @@
                 <div class="sidebar-divider"></div>
 
                 <!-- Módulos Adicionais -->
-                <button class="sidebar-item nav-item" data-target="metas">
-                    <span class="sidebar-icon">🎯</span>
+                <button type="button" class="sidebar-item nav-item" data-target="metas">
+                    <span class="sidebar-icon" aria-hidden="true">🎯</span>
                     <span class="sidebar-label">Metas</span>
                 </button>
-                <button class="sidebar-item nav-item" data-target="simulador"><span class="sidebar-icon">📈</span><span class="sidebar-label">Simulador</span></button>
-                <button class="sidebar-item nav-item" data-target="analise">
-                    <span class="sidebar-icon">🤖</span>
+                <button type="button" class="sidebar-item nav-item" data-target="simulador"><span class="sidebar-icon" aria-hidden="true">📈</span><span class="sidebar-label">Simulador</span></button>
+                <button type="button" class="sidebar-item nav-item" data-target="analise">
+                    <span class="sidebar-icon" aria-hidden="true">🤖</span>
                     <span class="sidebar-label">Análise · Kaguya</span>
                     <span class="sidebar-badge-ai">AI</span>
                 </button>
-                <button class="sidebar-item nav-item" data-target="ir-control" id="nav-ir">
-                    <span class="sidebar-icon">📋</span>
+                <button type="button" class="sidebar-item nav-item" data-target="ir-control" id="nav-ir">
+                    <span class="sidebar-icon" aria-hidden="true">📋</span>
                     <span class="sidebar-label">Imposto de Renda</span>
                 </button>
             </nav>
 
             <!-- Rodapé com Usuário Diego -->
             <div class="sidebar-footer">
-                <div class="user-profile-widget" id="btn-sidebar-profile" title="Abrir Configurações de Perfil">
-                    <div class="user-avatar">👤</div>
-                    <div class="user-info">
+                <button type="button" class="user-profile-widget" id="btn-sidebar-profile" title="Abrir Configurações de Perfil" aria-label="Abrir configurações de perfil" aria-haspopup="dialog">
+                    <span class="user-avatar" aria-hidden="true">👤</span>
+                    <span class="user-info">
                         <span class="user-name" id="sidebar-user-name">Diego</span>
                         <span class="user-status">● Carteira Ativa</span>
-                    </div>
-                </div>
+                    </span>
+                </button>
             </div>
         </aside>
 
@@ -411,45 +463,49 @@
 
                 <div class="topbar-right">
                     <div class="upload-wrapper">
-                        <button class="nav-btn btn-outline" id="btn-upload-label">
+                        <button type="button" class="nav-btn btn-outline" id="btn-upload-label" aria-live="polite">
                             <span class="icon">📁</span> Importar extrato B3
                         </button>
-                        <input type="file" id="excel-upload" accept=".xlsx" title="Importar extrato anual B3">
+                        <select class="nav-btn btn-outline" id="import-mode" title="Como tratar os arquivos importados manualmente" aria-label="Modo de importação manual">
+                            <option value="replace" selected>Substituir dados</option>
+                            <option value="merge">Mesclar importação</option>
+                        </select>
+                        <input type="file" id="excel-upload" accept=".xlsx,.xls" multiple title="Importar extratos da B3" aria-label="Importar extratos da B3" tabindex="-1" aria-hidden="true">
                     </div>
-                    <select class="nav-btn btn-outline" id="global-year-filter" style="min-width: 90px; appearance: auto; cursor: pointer; border-radius: 6px; padding: 6px 12px; font-weight: 500;">
+                    <select class="nav-btn btn-outline" id="global-year-filter" aria-label="Filtrar por ano" style="min-width: 90px; appearance: auto; cursor: pointer; border-radius: 6px; padding: 6px 12px; font-weight: 500;">
                         <!-- Preenchido via JS -->
                     </select>
-                    <button class="nav-btn btn-outline" id="btn-refresh-quotes" title="Atualizar cotações do mercado">
+                    <button type="button" class="nav-btn btn-outline" id="btn-refresh-quotes" title="Atualizar cotações do mercado">
                         <span class="icon">🔄</span> Atualizar Cotações
                     </button>
-                    <button class="nav-btn btn-outline" id="btn-theme-toggle" title="Alternar Tema Claro/Escuro">
-                        <span class="icon" id="theme-icon">☀️</span>
+                    <button type="button" class="nav-btn btn-outline" id="btn-theme-toggle" title="Alternar Tema Claro/Escuro" aria-label="Alternar tema claro ou escuro">
+                        <span class="icon" id="theme-icon" aria-hidden="true">☀️</span>
                     </button>
-                    <button class="nav-btn btn-outline" id="btn-open-config" title="Configurações">
+                    <button type="button" class="nav-btn btn-outline" id="btn-open-config" title="Configurações" aria-label="Abrir configurações" aria-haspopup="dialog">
                         <span class="icon">⚙️</span>
                     </button>
                 </div>
             </header>
 
             <!-- Auto-Update Banner -->
-            <div id="update-banner" class="update-banner">
+            <div id="update-banner" class="update-banner" role="status">
                 <div class="update-banner-content">
                     <span class="update-icon" id="update-icon">⬇️</span>
                     <div class="update-info">
                         <span class="update-title" id="update-title">Nova versão disponível! Baixando atualização...</span>
-                        <div class="update-progress-track" id="update-progress-track">
+                        <div class="update-progress-track" id="update-progress-track" role="progressbar" aria-label="Progresso do download da atualização" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                             <div class="update-progress-fill" id="update-progress-fill" style="width: 0%;"></div>
                         </div>
                     </div>
                 </div>
                 <div class="update-actions">
-                    <button class="btn-outline btn-sm" id="btn-update-dismiss">Dispensar</button>
-                    <button class="btn-primary btn-sm hidden" id="btn-update-restart">Reiniciar agora</button>
+                    <button type="button" class="btn-outline btn-sm" id="btn-update-dismiss">Dispensar</button>
+                    <button type="button" class="btn-primary btn-sm hidden" id="btn-update-restart">Reiniciar agora</button>
                 </div>
             </div>
 
             <!-- Main Content Area -->
-            <main class="main-content">
+            <main class="main-content" id="main-content" tabindex="-1">
                 <!-- ==============================================
                      TELA 0: VISÃO EXECUTIVA (HOME CONSOLIDADA)
                      ============================================== -->
@@ -534,15 +590,15 @@
                                         <span>📈 Rentabilidade acumulada · VS&A vs. índices</span>
                                     </div>
                                     <div class="exec-period-pills" id="exec-period-filters">
-                                        <button class="exec-period-btn" data-period="1M">1M</button>
-                                        <button class="exec-period-btn" data-period="6M">6M</button>
-                                        <button class="exec-period-btn" data-period="1A">1A</button>
-                                        <button class="exec-period-btn active" data-period="YTD">YTD</button>
-                                        <button class="exec-period-btn" data-period="ALL">Total</button>
+                                        <button type="button" class="exec-period-btn" aria-pressed="false" data-period="1M">1M</button>
+                                        <button type="button" class="exec-period-btn" aria-pressed="false" data-period="6M">6M</button>
+                                        <button type="button" class="exec-period-btn" aria-pressed="false" data-period="1A">1A</button>
+                                        <button type="button" class="exec-period-btn active" aria-pressed="false" data-period="YTD">YTD</button>
+                                        <button type="button" class="exec-period-btn" aria-pressed="false" data-period="ALL">Total</button>
                                     </div>
                                 </div>
                                 <div class="exec-chart-canvas-wrapper">
-                                    <canvas id="execRentabilidadeChart"></canvas>
+                                    <canvas id="execRentabilidadeChart" role="img" aria-label="Gráfico de rentabilidade acumulada da carteira comparada a CDI, Ibovespa e IPCA">Gráfico de rentabilidade acumulada da carteira comparada a CDI, Ibovespa e IPCA. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                                 </div>
                                 <p id="exec-benchmark-status" style="font-size: 0.75rem; color: var(--text-secondary); padding: 0 16px 12px; line-height: 1.5;">Carregando histórico da carteira, CDI, Ibovespa e IPCA...</p>
                                 <details style="padding: 0 16px 16px; font-size: .8rem;">
@@ -560,7 +616,7 @@
                                     </div>
                                 </div>
                                 <div class="exec-donut-wrapper">
-                                    <canvas id="execAlocacaoChart"></canvas>
+                                    <canvas id="execAlocacaoChart" role="img" aria-label="Gráfico de alocação da carteira por classe de ativos">Gráfico de alocação da carteira por classe de ativos. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                                     <div class="exec-donut-center" aria-hidden="true"><small>Patrimônio</small><strong id="exec-donut-total">R$ 0</strong></div>
                                 </div>
                                 <div class="exec-donut-legend" id="exec-donut-legend">
@@ -575,7 +631,7 @@
                             <div class="exec-highlights-card">
                                 <div class="exec-chart-header" style="margin-bottom: 8px;">
                                     <span class="exec-chart-title">🏆 Maiores Posições da Carteira</span>
-                                    <button class="btn-outline btn-sm" id="btn-view-all-positions" aria-expanded="false" style="font-size: 0.75rem;">Todas as posições</button>
+                                    <button type="button" class="btn-outline btn-sm" id="btn-view-all-positions" aria-expanded="false" style="font-size: 0.75rem;">Todas as posições</button>
                                 </div>
                                 <div class="exec-table-scroll" tabindex="0" role="region" aria-label="Maiores posições da carteira">
                                 <table class="exec-mini-table">
@@ -613,7 +669,7 @@
                     <div id="health-center" class="health-center">
                         <div class="health-hero">
                             <div><span class="health-eyebrow">LEITURA DA CARTEIRA</span><h2>Central de Saúde</h2><p>Concentração, renda e qualidade dos dados segundo regras definidas por você.</p></div>
-                            <div class="health-overview"><span id="health-overview-status" data-level="info">Aguardando carteira</span><small>Indicadores de acompanhamento, sem recomendação de compra ou venda.</small></div>
+                            <div class="health-overview"><span id="health-overview-status" data-level="info" role="status">Aguardando carteira</span><small>Indicadores de acompanhamento, sem recomendação de compra ou venda.</small></div>
                         </div>
                         <div class="health-kpis">
                             <article><small>Patrimônio analisado</small><strong id="health-market-value">—</strong><span>Somente posições importadas com cotação disponível</span></article>
@@ -633,9 +689,9 @@
                         <article class="health-panel health-rules">
                             <header><div><span class="health-section-label">SUAS REGRAS</span><h3>Quando quero receber um alerta</h3><p>Esses limites organizam a leitura da carteira. Eles não representam uma recomendação de mercado.</p></div></header>
                             <div class="health-rule-fields">
-                                <label>Ativo acima de<input id="health-max-asset" type="number" min="5" max="100" step="1"><span>% da carteira</span></label>
-                                <label>Classe acima de<input id="health-max-category" type="number" min="10" max="100" step="1"><span>% da carteira</span></label>
-                                <label>Média de renda dos<input id="health-income-months" type="number" min="1" max="12" step="1"><span>últimos meses completos</span></label>
+                                <label>Ativo acima de<input type="number" id="health-max-asset" min="5" max="100" step="1"><span>% da carteira</span></label>
+                                <label>Classe acima de<input type="number" id="health-max-category" min="10" max="100" step="1"><span>% da carteira</span></label>
+                                <label>Média de renda dos<input type="number" id="health-income-months" min="1" max="12" step="1"><span>últimos meses completos</span></label>
                                 <button id="health-save-rules" class="btn-primary" type="button">Salvar regras</button>
                             </div>
                         </article>
@@ -652,12 +708,12 @@
                             <span>🏢 Fundos Imobiliários</span>
                             <span class="sidebar-badge-pro">Módulo FII</span>
                         </div>
-                        <div class="fii-subnav-tabs">
-                            <button class="fii-tab-btn active" data-fii-tab="visao-geral">📊 Resumo</button>
-                            <button class="fii-tab-btn" data-fii-tab="proventos">💰 Proventos</button>
-                            <button class="fii-tab-btn" data-fii-tab="patrimonio">🏦 Patrimônio</button>
-                            <button class="fii-tab-btn" data-fii-tab="rentabilidade">📈 Rentabilidade</button>
-                        </div>
+                        <nav class="fii-subnav-tabs" aria-label="Seções de fundos imobiliários">
+                            <button type="button" class="fii-tab-btn active" data-fii-tab="visao-geral" aria-current="page">📊 Resumo</button>
+                            <button type="button" class="fii-tab-btn" data-fii-tab="proventos">💰 Proventos</button>
+                            <button type="button" class="fii-tab-btn" data-fii-tab="patrimonio">🏦 Patrimônio</button>
+                            <button type="button" class="fii-tab-btn" data-fii-tab="rentabilidade">📈 Rentabilidade</button>
+                        </nav>
                     </div>
                     <div class="dashboard-grid">
 
@@ -670,7 +726,7 @@
                             </div>
                             <div class="kpi-main-value">
                                 <span class="kpi-value" id="val-patrimonio">R$ 0,00</span>
-                                <span class="badge-trend negative" id="val-patrimonio-var">0,00% ▾</span>
+                                <span class="badge-trend" id="val-patrimonio-var">—</span>
                             </div>
                             <div class="kpi-subtext">
                                 <div class="kpi-subtext-item">
@@ -723,7 +779,7 @@
                                     <h3 style="font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">
                                         Variação</h3>
                                     <div class="kpi-main-value" style="margin-bottom: 0;">
-                                        <span class="badge-trend negative" id="val-var-percent">0,00% ▾</span>
+                                        <span class="badge-trend" id="val-var-percent">—</span>
                                     </div>
                                     <span class="kpi-subtext-label" id="val-var-abs" style="margin-top: 4px;">R$
                                         0,00</span>
@@ -731,8 +787,7 @@
                                 <div class="flex-col">
                                     <h3 style="font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">
                                         Rentabilidade</h3>
-                                    <span class="kpi-value positive" style="font-size: 1.25rem;" id="val-rentab">0,00%
-                                        ↗</span>
+                                    <span class="kpi-value" style="font-size: 1.25rem;" id="val-rentab">—</span>
                                 </div>
                             </div>
                         </div>
@@ -745,17 +800,17 @@
                             <div class="card-header">
                                 <h3>Evolução do Patrimônio</h3>
                                 <div class="filter-group">
-                                    <select class="select-sm" id="evol_time">
-                                        <option>12 Meses</option>
-                                        <option>Desde o Início</option>
+                                    <select class="select-sm" id="evol_time" aria-label="Período da evolução do patrimônio">
+                                        <option value="12">12 Meses</option>
+                                        <option value="all">Desde o Início</option>
                                     </select>
-                                    <select class="select-sm" id="evol_type_filter">
+                                    <select class="select-sm" id="evol_type_filter" aria-label="Tipo de ativo da evolução do patrimônio">
                                         <option value="Todos">Todos os tipos</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="chart-container-large">
-                                <canvas id="evolutionBarChart"></canvas>
+                                <canvas id="evolutionBarChart" role="img" aria-label="Gráfico de evolução do patrimônio e aportes mensais">Gráfico de evolução do patrimônio e aportes mensais. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                             </div>
                         </div>
 
@@ -764,26 +819,26 @@
                             <div class="card-header">
                                 <h3>Ativos na Carteira</h3>
                                 <div class="filter-group">
-                                    <select class="select-sm" id="alloc_type_filter">
+                                    <select class="select-sm" id="alloc_type_filter" aria-label="Tipo de ativo da alocação">
                                         <option value="Todos">Todos os tipos</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="chart-container-large" style="position: relative;">
-                                <canvas id="allocationDonutChart"></canvas>
+                                <canvas id="allocationDonutChart" role="img" aria-label="Gráfico de alocação de ativos na carteira">Gráfico de alocação de ativos na carteira. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                             </div>
                         </div>
                     </div>
 
                     <!-- Proactive Alert -->
-                    <div id="proactive-rights-alert" class="proactive-alert hidden">
+                    <div id="proactive-rights-alert" class="proactive-alert hidden" role="alert">
                         <div class="proactive-alert-content">
                             <span class="proactive-icon">⚠️</span>
                             <span id="proactive-rights-text">Você possui direito(s) de subscrição na carteira. Verifique os prazos de vencimento na sua corretora.</span>
                         </div>
                         <div class="proactive-alert-actions">
-                            <button class="btn-sm btn-outline proactive-scroll-btn" data-action="show-assets">Ver detalhes</button>
-                            <button class="btn-sm btn-outline proactive-dismiss-btn" id="btn-dismiss-rights">Dispensar</button>
+                            <button type="button" class="btn-sm btn-outline proactive-scroll-btn" data-action="show-assets">Ver detalhes</button>
+                            <button type="button" class="btn-sm btn-outline proactive-dismiss-btn" id="btn-dismiss-rights">Dispensar</button>
                         </div>
                     </div>
 
@@ -794,8 +849,8 @@
                                 Meus Ativos <span class="assets-count-badge" id="total-assets-count">0</span>
                             </div>
                             <div class="segmented-control" id="assets-view-toggle">
-                                <button class="active" id="btn-view-categories">🗂️ Categorias</button>
-                                <button id="btn-view-construction">🎯 Foco na Construção</button>
+                                <button type="button" class="active" id="btn-view-categories" aria-pressed="false">🗂️ Categorias</button>
+                                <button type="button" id="btn-view-construction">🎯 Foco na Construção</button>
                             </div>
                         </div>
 
@@ -815,13 +870,13 @@
                             <!-- Abas de Filtros -->
                             <div class="construction-tabs-row" style="margin: 24px 0 16px 0; border-bottom: 1px solid var(--border-color); display: flex;">
                                 <div class="construction-tabs" style="display: flex; gap: 8px;">
-                                    <button class="construction-tab-btn active" data-tab="prioridade" style="background: none; border: none; border-bottom: 2px solid var(--primary-color); color: var(--text-primary); padding: 8px 16px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; gap: 8px; position: relative; bottom: -1px;">
+                                    <button type="button" class="construction-tab-btn active" aria-pressed="false" data-tab="prioridade" style="background: none; border: none; border-bottom: 2px solid var(--primary-color); color: var(--text-primary); padding: 8px 16px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; gap: 8px; position: relative; bottom: -1px;">
                                         Prioridade <span class="construction-badge" id="badge-prioridade" style="background: rgba(255, 255, 255, 0.1); padding: 2px 6px; border-radius: 20px; font-size: 0.75rem; font-weight: 500;">0</span>
                                     </button>
-                                    <button class="construction-tab-btn" data-tab="completos" style="background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 16px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; gap: 8px; position: relative; bottom: -1px;">
+                                    <button type="button" class="construction-tab-btn" aria-pressed="false" data-tab="completos" style="background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 16px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; gap: 8px; position: relative; bottom: -1px;">
                                         Completos <span class="construction-badge" id="badge-completos" style="background: rgba(255, 255, 255, 0.1); padding: 2px 6px; border-radius: 20px; font-size: 0.75rem; font-weight: 500;">0</span>
                                     </button>
-                                    <button class="construction-tab-btn" data-tab="todos" style="background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 16px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; gap: 8px; position: relative; bottom: -1px;">
+                                    <button type="button" class="construction-tab-btn" aria-pressed="false" data-tab="todos" style="background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 16px; font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; gap: 8px; position: relative; bottom: -1px;">
                                         Todos <span class="construction-badge" id="badge-todos" style="background: rgba(255, 255, 255, 0.1); padding: 2px 6px; border-radius: 20px; font-size: 0.75rem; font-weight: 500;">0</span>
                                     </button>
                                 </div>
@@ -845,12 +900,12 @@
                         <span>🏢 Fundos Imobiliários</span>
                         <span class="sidebar-badge-pro">Módulo FII</span>
                     </div>
-                    <div class="fii-subnav-tabs">
-                        <button class="fii-tab-btn" data-fii-tab="visao-geral">📊 Resumo</button>
-                        <button class="fii-tab-btn active" data-fii-tab="proventos">💰 Proventos</button>
-                        <button class="fii-tab-btn" data-fii-tab="patrimonio">🏦 Patrimônio</button>
-                        <button class="fii-tab-btn" data-fii-tab="rentabilidade">📈 Rentabilidade</button>
-                    </div>
+                    <nav class="fii-subnav-tabs" aria-label="Seções de fundos imobiliários">
+                        <button type="button" class="fii-tab-btn" data-fii-tab="visao-geral">📊 Resumo</button>
+                        <button type="button" class="fii-tab-btn active" data-fii-tab="proventos" aria-current="page">💰 Proventos</button>
+                        <button type="button" class="fii-tab-btn" data-fii-tab="patrimonio">🏦 Patrimônio</button>
+                        <button type="button" class="fii-tab-btn" data-fii-tab="rentabilidade">📈 Rentabilidade</button>
+                    </nav>
                 </div>
                 <div class="proventos-layout">
                     
@@ -863,20 +918,14 @@
                                 <span class="kpi-subtext-label">Média Mensal (últ. 12 meses)</span>
                                 <div class="provento-val-row">
                                     <span class="kpi-value" id="prov-media-12m" style="font-size: 1.4rem;">R$ 0,00</span>
-                                    <span style="font-size: 0.8rem; color: var(--text-secondary); cursor: pointer;"> / Criar meta ⓘ</span>
-                                    <span style="margin-left: auto; font-size: 0.9rem; font-weight: 600;">0%</span>
-                                </div>
-                                <div class="meta-progress-track mt-8" style="height: 4px;">
-                                    <div class="meta-progress-fill" style="width: 0%; background-color: var(--primary-color);"></div>
                                 </div>
                             </div>
 
                             <hr style="border: none; border-top: 1px solid var(--border-color); margin: 24px 0;">
 
                             <div class="provento-summary-item">
-                                <div style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;">
+                                <div>
                                     <span class="kpi-subtext-label">Total de 12 meses</span>
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
                                 </div>
                                 <div class="provento-val-row mt-8">
                                     <span class="kpi-value" id="prov-total-12m" style="font-size: 1.2rem;">R$ 0,00</span>
@@ -897,7 +946,7 @@
                             <div class="provento-summary-item">
                                 <span class="kpi-subtext-label" style="margin-bottom: 16px; display: block;">Distribuição de proventos em 12 meses</span>
                                 <div class="chart-container-small" style="height: 200px; position: relative; display: flex; align-items: center; justify-content: center;">
-                                    <canvas id="proventosDonutChart"></canvas>
+                                    <canvas id="proventosDonutChart" role="img" aria-label="Gráfico de proventos por fundo imobiliário">Gráfico de proventos por fundo imobiliário. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                                 </div>
                             </div>
                         </div>
@@ -912,14 +961,14 @@
                                 <h3 style="font-size: 1.1rem; color: var(--text-primary);">Evolução de Proventos</h3>
                                 <div class="filter-group">
                                     <div class="segmented-control">
-                                        <button class="active" id="prov-btn-mensal">Mensal</button>
-                                        <button id="prov-btn-anual">Anual</button>
+                                        <button type="button" class="active" id="prov-btn-mensal" aria-pressed="false">Mensal</button>
+                                        <button type="button" id="prov-btn-anual">Anual</button>
                                     </div>
                                     <label class="sr-only" for="prov-filter-fundo">Filtrar por fundo imobiliário</label>
                                     <select class="select-sm" id="prov-filter-fundo">
                                         <option value="Todos">Todos os fundos</option>
                                     </select>
-                                    <select class="select-sm" id="prov-filter-tipo">
+                                    <select class="select-sm" id="prov-filter-tipo" aria-label="Filtrar proventos por tipo">
                                         <option value="Todos">Tipo de ativo</option>
                                     </select>
                                 </div>
@@ -929,7 +978,7 @@
                                 <span><span style="display:inline-block; width:12px; height:12px; border-radius:3px; background:#6b7280; margin-right:6px;"></span>Proventos a receber ⓘ</span>
                             </div>
                             <div class="chart-container-large" style="height: 280px;">
-                                <canvas id="proventosBarChart"></canvas>
+                                <canvas id="proventosBarChart" role="img" aria-label="Gráfico de proventos recebidos por mês">Gráfico de proventos recebidos por mês. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                             </div>
                         </div>
 
@@ -939,9 +988,7 @@
                                 <h3 style="font-size: 1.1rem; color: var(--text-primary);">Histórico mensal <small id="prov-hist-context" class="provento-filter-context">Todos os fundos</small></h3>
                                 <div class="filter-group">
                                     <span style="font-size: 0.9rem; color: var(--text-primary); font-weight: 500;">Total <span style="color: var(--primary-color);" id="prov-hist-total">R$ 0,00</span></span>
-                                    <select class="select-sm">
-                                        <option>Recebidos</option>
-                                    </select>
+                                        <span class="select-sm" aria-label="Proventos recebidos">Recebidos</span>
                                 </div>
                             </div>
                             <div class="table-responsive">
@@ -1004,12 +1051,12 @@
                         <span>🏢 Fundos Imobiliários</span>
                         <span class="sidebar-badge-pro">Módulo FII</span>
                     </div>
-                    <div class="fii-subnav-tabs">
-                        <button class="fii-tab-btn" data-fii-tab="visao-geral">📊 Resumo</button>
-                        <button class="fii-tab-btn" data-fii-tab="proventos">💰 Proventos</button>
-                        <button class="fii-tab-btn active" data-fii-tab="patrimonio">🏦 Patrimônio</button>
-                        <button class="fii-tab-btn" data-fii-tab="rentabilidade">📈 Rentabilidade</button>
-                    </div>
+                    <nav class="fii-subnav-tabs" aria-label="Seções de fundos imobiliários">
+                        <button type="button" class="fii-tab-btn" data-fii-tab="visao-geral">📊 Resumo</button>
+                        <button type="button" class="fii-tab-btn" data-fii-tab="proventos">💰 Proventos</button>
+                        <button type="button" class="fii-tab-btn active" data-fii-tab="patrimonio" aria-current="page">🏦 Patrimônio</button>
+                        <button type="button" class="fii-tab-btn" data-fii-tab="rentabilidade">📈 Rentabilidade</button>
+                    </nav>
                 </div>
                 <div class="dashboard-grid">
 
@@ -1052,7 +1099,7 @@
                                 <span class="pat-kpi-label">Patrimônio médio</span>
                             </div>
                             <span class="kpi-value" id="pat-kpi-medio">R$ 0,00</span>
-                            <span class="pat-kpi-subtitle">média dos últimos 12 meses</span>
+                            <span class="pat-kpi-subtitle" id="pat-kpi-medio-subtitle">média dos últimos 12 meses corridos</span>
                         </div>
                     </div>
 
@@ -1061,12 +1108,12 @@
                         <div class="card-header">
                             <h3>Evolução do Patrimônio</h3>
                             <div class="filter-group">
-                                <select class="select-sm" id="pat-evol-period">
+                                <select class="select-sm" id="pat-evol-period" aria-label="Período da evolução patrimonial">
                                     <option value="all">Desde o início</option>
                                     <option value="12">12 meses</option>
                                     <option value="6">6 meses</option>
                                 </select>
-                                <select class="select-sm" id="pat-evol-class">
+                                <select class="select-sm" id="pat-evol-class" aria-label="Classe de ativo da evolução patrimonial">
                                     <option value="Todos">Todos os tipos</option>
                                     <option value="FIIs">FIIs</option>
                                     <option value="Ações">Ações</option>
@@ -1077,11 +1124,11 @@
                         </div>
                         <div class="pat-legend">
                             <span class="pat-legend-item"><span class="pat-legend-dot" style="background: var(--color-accent);"></span> Patrimônio total</span>
-                            <span class="pat-legend-item"><span class="pat-legend-dot" style="background: #6B7280;"></span> Total aportado</span>
-                            <span class="pat-legend-item"><span class="pat-legend-dot" style="background: var(--color-positive);"></span> Ganho do mercado</span>
+                            <span class="pat-legend-item"><span class="pat-legend-dot" style="background: #6B7280;"></span> Fluxo líquido acumulado (compras − vendas)</span>
+                            <span class="pat-legend-item">Patrimônio histórico usa preços de fechamento mensais; meses sem cotação ficam indisponíveis.</span>
                         </div>
                         <div class="chart-container-large">
-                            <canvas id="patEvolutionChart"></canvas>
+                            <canvas id="patEvolutionChart" role="img" aria-label="Gráfico de evolução patrimonial ao longo do tempo">Gráfico de evolução patrimonial ao longo do tempo. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                         </div>
                     </div>
 
@@ -1111,10 +1158,10 @@
                         <!-- Coluna direita: Histórico de aportes -->
                         <div class="card">
                             <div class="card-header">
-                                <h3>Histórico de Aportes</h3>
+                                <h3>Compras, vendas e fluxo líquido</h3>
                             </div>
                             <div class="chart-container-large">
-                                <canvas id="patAportesChart"></canvas>
+                                <canvas id="patAportesChart" role="img" aria-label="Gráfico de aportes e vendas por mês">Gráfico de aportes e vendas por mês. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                             </div>
                             <div class="pat-totals-row" id="pat-aportes-totals">
                                 <!-- Populated via JS -->
@@ -1137,12 +1184,12 @@
                         <span>🏢 Fundos Imobiliários</span>
                         <span class="sidebar-badge-pro">Módulo FII</span>
                     </div>
-                    <div class="fii-subnav-tabs">
-                        <button class="fii-tab-btn" data-fii-tab="visao-geral">📊 Resumo</button>
-                        <button class="fii-tab-btn" data-fii-tab="proventos">💰 Proventos</button>
-                        <button class="fii-tab-btn" data-fii-tab="patrimonio">🏦 Patrimônio</button>
-                        <button class="fii-tab-btn active" data-fii-tab="rentabilidade">📈 Rentabilidade</button>
-                    </div>
+                    <nav class="fii-subnav-tabs" aria-label="Seções de fundos imobiliários">
+                        <button type="button" class="fii-tab-btn" data-fii-tab="visao-geral">📊 Resumo</button>
+                        <button type="button" class="fii-tab-btn" data-fii-tab="proventos">💰 Proventos</button>
+                        <button type="button" class="fii-tab-btn" data-fii-tab="patrimonio">🏦 Patrimônio</button>
+                        <button type="button" class="fii-tab-btn active" data-fii-tab="rentabilidade" aria-current="page">📈 Rentabilidade</button>
+                    </nav>
                 </div>
                 <div class="rentab-layout">
                     <!-- Sidebar KPIs -->
@@ -1156,10 +1203,7 @@
                                 <span class="rentab-trend-icon positive">↗</span>
                             </div>
                             <div class="rentab-comparison-row">
-                                <select class="select-sm rentab-bench-select" id="rentab-total-bench">
-                                    <option value="CDI">0% abaixo do CDI</option>
-                                </select>
-                                <span class="rentab-dropdown-arrow">▼</span>
+                                <span class="rentab-bench-label" id="rentab-total-bench">Comparação indisponível</span>
                             </div>
                         </div>
 
@@ -1172,10 +1216,7 @@
                                 <span class="rentab-trend-icon positive">↗</span>
                             </div>
                             <div class="rentab-comparison-row">
-                                <select class="select-sm rentab-bench-select" id="rentab-12m-bench">
-                                    <option value="CDI">0% abaixo do CDI</option>
-                                </select>
-                                <span class="rentab-dropdown-arrow">▼</span>
+                                <span class="rentab-bench-label" id="rentab-12m-bench">Comparação indisponível</span>
                             </div>
                         </div>
 
@@ -1188,10 +1229,7 @@
                                 <span class="rentab-trend-icon positive">↗</span>
                             </div>
                             <div class="rentab-comparison-row">
-                                <select class="select-sm rentab-bench-select" id="rentab-1m-bench">
-                                    <option value="CDI">0% acima do CDI</option>
-                                </select>
-                                <span class="rentab-dropdown-arrow">▼</span>
+                                <span class="rentab-bench-label" id="rentab-1m-bench">Comparação indisponível</span>
                             </div>
                         </div>
                     </aside>
@@ -1201,13 +1239,13 @@
                         <div class="card-header">
                             <h3>Rentabilidade estimada comparada com índices</h3>
                             <div class="filter-group">
-                                <select class="select-sm" id="rentab-period-filter">
+                                <select class="select-sm" id="rentab-period-filter" aria-label="Período da rentabilidade comparada">
                                     <option value="inicio">📅 Desde o início</option>
                                     <option value="12m">12 Meses</option>
                                     <option value="6m">6 Meses</option>
                                     <option value="3m">3 Meses</option>
                                 </select>
-                                <select class="select-sm" id="rentab-type-filter">
+                                <select class="select-sm" id="rentab-type-filter" aria-label="Tipo de ativo da rentabilidade comparada">
                                     <option value="Todos">Todos os tipos</option>
                                 </select>
                             </div>
@@ -1225,7 +1263,7 @@
                             <span class="rentab-legend-item"><span class="rentab-dot" style="background:#F97316;"></span>IVVB11</span>
                         </div>
                         <div class="chart-container-large" style="height: 340px;">
-                            <canvas id="rentabilidadeLineChart"></canvas>
+                            <canvas id="rentabilidadeLineChart" role="img" aria-label="Gráfico de rentabilidade estimada comparada com índices">Gráfico de rentabilidade estimada comparada com índices. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                         </div>
                     </div>
                 </div>
@@ -1256,14 +1294,14 @@
                     <div class="card-header" style="margin-bottom: 16px;">
                         <h3 style="font-size: 1.1rem; font-weight: 600; color: var(--text-primary);">Rentabilidade por Ativo</h3>
                         <div class="filter-group" style="display: flex; gap: 8px;">
-                            <select class="select-sm" id="rentab-indiv-class-filter">
+                            <select class="select-sm" id="rentab-indiv-class-filter" aria-label="Filtrar rentabilidade por classe">
                                 <option value="Todos">Todas as classes</option>
                                 <option value="Ações">Ações</option>
                                 <option value="FIIs">FIIs</option>
                                 <option value="ETFs">ETFs</option>
                                 <option value="Tesouro">Tesouro Direto</option>
                             </select>
-                            <select class="select-sm" id="rentab-indiv-asset-filter">
+                            <select class="select-sm" id="rentab-indiv-asset-filter" aria-label="Filtrar rentabilidade por ativo">
                                 <option value="Todos">Todos os ativos</option>
                             </select>
                         </div>
@@ -1286,22 +1324,6 @@
                     </div>
                 </div>
 
-                <!-- Auto Analysis Section: Ativos vs Metas -->
-                <div class="card ai-analysis-card mt-24">
-                    <div class="card-header">
-                        <h3>🤖 Análise Inteligente: Ativos vs Metas</h3>
-                        <div class="filter-group">
-                            <button class="btn-outline btn-sm" id="btn-regenerate-analysis">🔄 Gerar Análise</button>
-                        </div>
-                    </div>
-                    <div class="ai-analysis-content" id="ai-analysis-content">
-                        <div class="ai-empty-state">
-                            <div class="ai-empty-icon">🎯</div>
-                            <p>O que acha de ver o alinhamento da sua carteira com as suas metas? Clique em <strong>"Gerar Análise"</strong> para receber insights da IA.</p>
-                        </div>
-                    </div>
-                </div>
-
             </section>
 <section id="simulador" class="screen"><p class="goal-context">Simulação com as premissas que você escolher. Não prevê o retorno da carteira e funciona sem IA.</p>                <!-- Simulador de Aportes Section -->
                 <div class="card simulador-card">
@@ -1314,26 +1336,26 @@
                             <div class="form-group">
                                 <label>Patrimônio Inicial (R$)</label>
                                 <div style="display: flex; gap: 8px;">
-                                    <input type="number" id="sim-patrimonio" class="modal-input" value="0" step="100">
-                                    <button class="btn-outline btn-sm" id="btn-sim-use-current" title="Usar saldo atual da carteira">🔄</button>
+                                    <input type="number" id="sim-patrimonio" aria-label="Patrimônio inicial em reais" class="modal-input" value="0" step="100">
+                                    <button type="button" class="btn-outline btn-sm" id="btn-sim-use-current" title="Usar saldo atual da carteira" aria-label="Usar saldo atual da carteira">🔄</button>
                                 </div>
                             </div>
                             <div class="form-group">
-                                <label>Aporte Mensal (R$)</label>
-                                <input type="number" id="sim-aporte" class="modal-input" value="1000" step="100">
+                                <label for="sim-aporte">Aporte Mensal (R$)</label>
+                    <input type="number" id="sim-aporte" class="modal-input" value="1000" step="100">
                             </div>
                             <div class="form-group">
-                                <label>Rentabilidade Total Anual (%)</label>
-                                <input type="number" id="sim-rentabilidade" class="modal-input" value="10" step="0.5">
+                                <label for="sim-rentabilidade">Rentabilidade Total Anual (%)</label>
+                    <input type="number" id="sim-rentabilidade" class="modal-input" value="10" step="0.5">
                             </div>
                             <div class="form-group" style="position: relative;">
-                                <label>Dividend Yield Anual (%) <span style="font-size:0.75rem; color:var(--text-tertiary); cursor:help;" title="Fatia da rentabilidade total que retorna como proventos em dinheiro">ⓘ</span></label>
+                                <label for="sim-dy">Dividend Yield Anual (%) <span style="font-size:0.75rem; color:var(--text-tertiary); cursor:help;" title="Fatia da rentabilidade total que retorna como proventos em dinheiro">ⓘ</span></label>
                                 <input type="number" id="sim-dy" class="modal-input" value="8" step="0.5">
                                 <span class="form-hint" style="font-size: 0.75rem; margin-top: 4px; display: block;">DY já está contido na Rent. Total</span>
                             </div>
                             <div class="form-group">
-                                <label>Período (Anos)</label>
-                                <input type="number" id="sim-anos" class="modal-input" value="10" step="1" min="1" max="50">
+                                <label for="sim-anos">Período (Anos)</label>
+                    <input type="number" id="sim-anos" class="modal-input" value="10" step="1" min="1" max="50">
                             </div>
                         </div>
 
@@ -1358,7 +1380,7 @@
 
                             <!-- Gráfico -->
                             <div class="chart-container-large mt-16" style="height: 250px;">
-                                <canvas id="simuladorChart"></canvas>
+                                <canvas id="simuladorChart" role="img" aria-label="Gráfico da simulação de aportes e patrimônio projetado">Gráfico da simulação de aportes e patrimônio projetado. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                             </div>
                         </div>
                     </div>
@@ -1413,7 +1435,7 @@
                             <div class="ir-kpi-icon">🧾</div>
                             <div class="ir-kpi-body">
                                 <span class="ir-kpi-label">DARF do Mês Atual</span>
-                                <span class="ir-kpi-value" id="ir-kpi-darf-mes">R$ 0,00</span>
+                                <span class="ir-kpi-value" id="ir-kpi-darf-mes">Não calculado</span>
                                 <span class="ir-kpi-sub" id="ir-kpi-darf-venc">Apuração automática indisponível</span>
                             </div>
                         </div>
@@ -1421,7 +1443,7 @@
                             <div class="ir-kpi-icon">🔻</div>
                             <div class="ir-kpi-body">
                                 <span class="ir-kpi-label">Prejuízo Acumulado</span>
-                                <span class="ir-kpi-value negative" id="ir-kpi-prejuizo">R$ 0,00</span>
+                                <span class="ir-kpi-value negative" id="ir-kpi-prejuizo">Não calculado</span>
                                 <span class="ir-kpi-sub">Saldo fiscal não apurado</span>
                             </div>
                         </div>
@@ -1432,16 +1454,16 @@
                         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
                             <div style="display:flex; align-items:center; gap: 12px;">
                                 <div style="display:flex; gap:8px; flex-wrap:wrap;" id="ir-class-filters">
-                                    <button class="ir-filter-btn active" data-class="acoes">📊 Ações</button>
-                                    <button class="ir-filter-btn" data-class="fiis">🏢 FIIs</button>
-                                    <button class="ir-filter-btn" data-class="etfs">🌐 ETFs</button>
-                                    <button class="ir-filter-btn" data-class="tesouro">🟡 Tesouro Direto</button>
-                                    <button class="ir-filter-btn" data-class="todos">📋 Todos</button>
+                                    <button type="button" class="ir-filter-btn active" data-class="acoes" aria-pressed="false">📊 Ações</button>
+                                    <button type="button" class="ir-filter-btn" data-class="fiis" aria-pressed="false">🏢 FIIs</button>
+                                    <button type="button" class="ir-filter-btn" data-class="etfs" aria-pressed="false">🌐 ETFs</button>
+                                    <button type="button" class="ir-filter-btn" data-class="tesouro" aria-pressed="false">🟡 Tesouro Direto</button>
+                                    <button type="button" class="ir-filter-btn" data-class="todos" aria-pressed="false">📋 Todos</button>
                                 </div>
                             </div>
                             <div style="display:flex; gap:8px;">
                                 <!-- Filtro de ano global controla os anos do IR -->
-                                <button class="btn-primary btn-sm" id="btn-ir-add">+ Registrar Venda</button>
+                                <button type="button" class="btn-primary btn-sm" id="btn-ir-add">+ Registrar Venda</button>
                             </div>
                         </div>
                     </div>
@@ -1483,7 +1505,7 @@
                             <h2>📈 Carteira de Ações</h2>
                             <p>Gestão de ações brasileiras, dividendos, preço médio e análise fundamentalista.</p>
                         </div>
-                        <button class="btn-primary btn-sm" id="btn-add-acao">➕ Adicionar Ação</button>
+                        <button type="button" class="btn-primary btn-sm" id="btn-add-acao">➕ Adicionar Ação</button>
                     </div>
 
                     <div class="summary-cards-row">
@@ -1556,7 +1578,7 @@
                             <h2>🌐 ETFs (Fundos de Índice)</h2>
                             <p>Exposição global e setorial diversificada com índices locais e internacionais.</p>
                         </div>
-                        <button class="btn-primary btn-sm" id="btn-add-etf">➕ Adicionar ETF</button>
+                        <button type="button" class="btn-primary btn-sm" id="btn-add-etf">➕ Adicionar ETF</button>
                     </div>
 
                     <div class="summary-cards-row">
@@ -1629,7 +1651,7 @@
                             <h2>🏦 Renda Fixa & Tesouro Direto</h2>
                             <p>Segurança patrimonial, reserva de emergência e previsibilidade de retornos.</p>
                         </div>
-                        <button class="btn-primary btn-sm" id="btn-add-rf">➕ Adicionar Título</button>
+                        <button type="button" class="btn-primary btn-sm" id="btn-add-rf">➕ Adicionar Título</button>
                     </div>
 
                     <div class="summary-cards-row">
@@ -1701,7 +1723,7 @@
                             <h2>🪙 Criptomoedas & Ativos Digitais</h2>
                             <p>Acompanhamento de Bitcoin, Ethereum e outros criptoativos em tempo real.</p>
                         </div>
-                        <button class="btn-primary btn-sm" id="btn-add-cripto">➕ Adicionar Cripto</button>
+                        <button type="button" class="btn-primary btn-sm" id="btn-add-cripto">➕ Adicionar Cripto</button>
                     </div>
 
                     <div class="summary-cards-row">
@@ -1773,24 +1795,24 @@
     </div> <!-- end app-container -->
 
     <!-- Modal: Registrar Venda para IR -->
-    <div id="ir-modal" class="modal-overlay hidden">
+    <div id="ir-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ir-modal-title">
         <div class="modal-content" style="max-width: 520px;">
             <!-- Titlebar (Design System) -->
             <div class="modal-titlebar">
                 <div class="modal-titlebar-left">
                     <div class="modal-traffic-lights">
-                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="ir-modal" aria-label="Fechar janela interna" title="Fechar"></button>
+                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="ir-modal" aria-label="Fechar diálogo" title="Fechar"></button>
                         <button type="button" class="modal-dot modal-dot-yellow" data-window-action="minimize" aria-label="Minimizar janela" title="Minimizar"></button>
                         <button type="button" class="modal-dot modal-dot-green" data-window-action="toggle-maximize" aria-label="Maximizar janela" title="Maximizar"></button>
                     </div>
-                    <span class="modal-titlebar-text">📋 Registrar Operação</span>
+                    <span class="modal-titlebar-text" id="ir-modal-title">📋 Registrar Operação</span>
                 </div>
             </div>
             <div class="modal-body">
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div class="form-group">
-                        <label>Classe de Ativo</label>
-                        <select id="ir-form-class" class="modal-input">
+                        <label for="ir-form-class">Classe de Ativo</label>
+                    <select id="ir-form-class" class="modal-input">
                             <option value="acoes">📊 Ações (Swing Trade)</option>
                             <option value="acoes_day">📊 Ações (Day Trade)</option>
                             <option value="fiis">🏢 FIIs</option>
@@ -1799,29 +1821,29 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Mês de Referência</label>
-                        <input type="month" id="ir-form-mes" class="modal-input">
+                        <label for="ir-form-mes">Mês de Referência</label>
+                    <input type="month" id="ir-form-mes" class="modal-input">
                     </div>
                     <div class="form-group">
-                        <label>Total de Vendas (R$)</label>
-                        <input type="number" id="ir-form-vendas" class="modal-input" placeholder="0,00" step="0.01" min="0">
+                        <label for="ir-form-vendas">Total de Vendas (R$)</label>
+                    <input type="number" id="ir-form-vendas" class="modal-input" placeholder="0,00" step="0.01" min="0">
                     </div>
                     <div class="form-group">
-                        <label>Custo Total (R$)</label>
-                        <input type="number" id="ir-form-custo" class="modal-input" placeholder="0,00" step="0.01" min="0">
+                        <label for="ir-form-custo">Custo Total (R$)</label>
+                    <input type="number" id="ir-form-custo" class="modal-input" placeholder="0,00" step="0.01" min="0">
                     </div>
                     <div class="form-group" id="ir-form-tempo-wrap">
-                        <label>Tempo de posse</label>
+                        <label for="ir-form-tempo">Tempo de posse</label>
                         <select id="ir-form-tempo" class="modal-input">
-                            <option value="curto">Curto (≤ 180 dias) — 22,5%</option>
-                            <option value="medio">Médio (181–360d) — 20%</option>
-                            <option value="longo_1">Longo (361–720d) — 17,5%</option>
-                            <option value="longo_2" selected>Longo (> 720d) — 15%</option>
+                            <option value="curto">Curto (≤ 180 dias)</option>
+                            <option value="medio">Médio (181–360 dias)</option>
+                            <option value="longo_1">Longo (361–720 dias)</option>
+                            <option value="longo_2" selected>Longo (> 720 dias)</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>IR já pago (Retido na Fonte)</label>
-                        <input type="number" id="ir-form-pago" class="modal-input" placeholder="0,00" step="0.01" min="0">
+                        <label for="ir-form-pago">IR já pago (Retido na Fonte)</label>
+                    <input type="number" id="ir-form-pago" class="modal-input" placeholder="0,00" step="0.01" min="0">
                     </div>
                 </div>
 
@@ -1831,51 +1853,51 @@
                         <span>Ganho Bruto:</span><strong id="irp-ganho">R$ 0,00</strong>
                     </div>
                     <div class="ir-preview-row">
-                        <span>Isenção aplicável:</span><strong id="irp-isencao" style="color:var(--positive-color)">R$ 0,00</strong>
+                        <span>Isenção aplicável:</span><strong id="irp-isencao" style="color:var(--positive-color)">Não calculada</strong>
                     </div>
                     <div class="ir-preview-row">
-                        <span>Base de Cálculo:</span><strong id="irp-base">R$ 0,00</strong>
+                        <span>Base de Cálculo:</span><strong id="irp-base">Não calculada</strong>
                     </div>
                     <div class="ir-preview-row" style="border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: 4px;">
-                        <span>IR Devido:</span><strong id="irp-devido" style="color:var(--warning-color); font-size:1.1rem;">R$ 0,00</strong>
+                        <span>IR Devido:</span><strong id="irp-devido" style="color:var(--warning-color); font-size:1.1rem;">Não calculado</strong>
                     </div>
                 </div>
 
                 <div class="form-group mt-8">
-                    <label>Observação (opcional)</label>
+                    <label for="ir-form-obs">Observação (opcional)</label>
                     <input type="text" id="ir-form-obs" class="modal-input" placeholder="Ex: Venda de ITSA4, MXRF11...">
                 </div>
             </div>
             <div class="modal-actions">
-                <button class="btn-outline btn-sm" id="btn-ir-cancel">Cancelar</button>
-                <button class="btn-primary btn-sm" id="btn-ir-save">💾 Salvar Operação</button>
+                <button type="button" class="btn-outline btn-sm" id="btn-ir-cancel">Cancelar</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-ir-save">💾 Salvar Operação</button>
             </div>
         </div>
     </div>
 
     <!-- Modal: Adicionar/Editar Renda Fixa -->
-    <div id="modal-add-rf" class="modal-overlay hidden">
+    <div id="modal-add-rf" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rf-modal-title">
         <div class="modal-content" style="max-width: 520px;">
             <div class="modal-titlebar">
                 <div class="modal-titlebar-left">
                     <div class="modal-traffic-lights">
-                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="modal-add-rf" aria-label="Fechar janela interna" title="Fechar"></button>
+                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="modal-add-rf" aria-label="Fechar diálogo" title="Fechar"></button>
                         <button type="button" class="modal-dot modal-dot-yellow" data-window-action="minimize" aria-label="Minimizar janela" title="Minimizar"></button>
                         <button type="button" class="modal-dot modal-dot-green" data-window-action="toggle-maximize" aria-label="Maximizar janela" title="Maximizar"></button>
                     </div>
-                    <span class="modal-titlebar-text">🏦 Adicionar Título de Renda Fixa</span>
+                    <span class="modal-titlebar-text" id="rf-modal-title">🏦 Adicionar Título de Renda Fixa</span>
                 </div>
             </div>
             <div class="modal-body">
                 <input type="hidden" id="rf-edit-id" value="">
                 <div class="form-group">
-                    <label>Título / Emissor</label>
+                    <label for="rf-nome">Título / Emissor</label>
                     <input type="text" id="rf-nome" class="modal-input" placeholder="Ex: Tesouro Selic 2029, CDB Banco Inter">
                 </div>
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div class="form-group">
-                        <label>Tipo de Título</label>
-                        <select id="rf-tipo" class="modal-input">
+                        <label for="rf-tipo">Tipo de Título</label>
+                    <select id="rf-tipo" class="modal-input">
                             <option value="Tesouro Direto">Tesouro Direto</option>
                             <option value="CDB">CDB</option>
                             <option value="LCI/LCA">LCI / LCA</option>
@@ -1884,82 +1906,82 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Indexador & Taxa</label>
-                        <input type="text" id="rf-taxa" class="modal-input" placeholder="Ex: 110% CDI ou IPCA + 6,2%">
+                        <label for="rf-taxa">Indexador & Taxa</label>
+                    <input type="text" id="rf-taxa" class="modal-input" placeholder="Ex: 110% CDI ou IPCA + 6,2%">
                     </div>
                 </div>
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div class="form-group">
-                        <label>Data de Aplicação</label>
-                        <input type="date" id="rf-data-aplicacao" class="modal-input">
+                        <label for="rf-data-aplicacao">Data de Aplicação</label>
+                    <input type="date" id="rf-data-aplicacao" class="modal-input">
                     </div>
                     <div class="form-group">
-                        <label>Data de Vencimento</label>
-                        <input type="date" id="rf-vencimento" class="modal-input">
+                        <label for="rf-vencimento">Data de Vencimento</label>
+                    <input type="date" id="rf-vencimento" class="modal-input">
                     </div>
                 </div>
                 <div class="form-group">
-                    <label>Valor Investido (R$)</label>
+                    <label for="rf-valor-investido">Valor Investido (R$)</label>
                     <input type="number" id="rf-valor-investido" class="modal-input" step="50" placeholder="Ex: 5000.00"><label for="rf-valor-atual">Valor atual informado (R$)</label><input type="number" id="rf-valor-atual" class="modal-input" min="0" step="0.01" placeholder="Se vazio, usa o valor investido">
                 </div>
             </div>
             <div class="modal-actions">
-                <button class="btn-outline btn-sm" data-modal-close="modal-add-rf">Cancelar</button>
-                <button class="btn-primary btn-sm" id="btn-save-rf">💾 Salvar Título</button>
+                <button type="button" class="btn-outline btn-sm" data-modal-close="modal-add-rf">Cancelar</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-save-rf">💾 Salvar Título</button>
             </div>
         </div>
     </div>
 
     <!-- Modal: Adicionar/Editar Criptomoeda -->
-    <div id="modal-add-cripto" class="modal-overlay hidden">
+    <div id="modal-add-cripto" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cripto-modal-title">
         <div class="modal-content" style="max-width: 480px;">
             <div class="modal-titlebar">
                 <div class="modal-titlebar-left">
                     <div class="modal-traffic-lights">
-                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="modal-add-cripto" aria-label="Fechar janela interna" title="Fechar"></button>
+                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="modal-add-cripto" aria-label="Fechar diálogo" title="Fechar"></button>
                         <button type="button" class="modal-dot modal-dot-yellow" data-window-action="minimize" aria-label="Minimizar janela" title="Minimizar"></button>
                         <button type="button" class="modal-dot modal-dot-green" data-window-action="toggle-maximize" aria-label="Maximizar janela" title="Maximizar"></button>
                     </div>
-                    <span class="modal-titlebar-text">🪙 Adicionar Criptoativo</span>
+                    <span class="modal-titlebar-text" id="cripto-modal-title">🪙 Adicionar Criptoativo</span>
                 </div>
             </div>
             <div class="modal-body">
                 <input type="hidden" id="cripto-edit-id" value="">
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div class="form-group">
-                        <label>Símbolo / Ticker</label>
-                        <input type="text" id="cripto-simbolo" class="modal-input" placeholder="BTC, ETH, SOL..." style="text-transform: uppercase;">
+                        <label for="cripto-simbolo">Símbolo / Ticker</label>
+                    <input type="text" id="cripto-simbolo" class="modal-input" placeholder="BTC, ETH, SOL..." style="text-transform: uppercase;">
                     </div>
                     <div class="form-group">
-                        <label>Nome do Ativo</label>
-                        <input type="text" id="cripto-nome" class="modal-input" placeholder="Ex: Bitcoin, Ethereum">
+                        <label for="cripto-nome">Nome do Ativo</label>
+                    <input type="text" id="cripto-nome" class="modal-input" placeholder="Ex: Bitcoin, Ethereum">
                     </div>
                 </div>
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div class="form-group">
-                        <label>Quantidade</label>
-                        <input type="number" id="cripto-quant" class="modal-input" step="0.00000001" placeholder="Ex: 0.05">
+                        <label for="cripto-quant">Quantidade</label>
+                    <input type="number" id="cripto-quant" class="modal-input" step="0.00000001" placeholder="Ex: 0.05">
                     </div>
                     <div class="form-group">
-                        <label>Preço Médio (R$)</label>
-                        <input type="number" id="cripto-pm" class="modal-input" step="10" placeholder="Ex: 360000.00">
+                        <label for="cripto-pm">Preço Médio (R$)</label>
+                    <input type="number" id="cripto-pm" class="modal-input" step="10" placeholder="Ex: 360000.00">
                     </div>
                 </div>
             </div>
             <div class="modal-actions">
-                <button class="btn-outline btn-sm" data-modal-close="modal-add-cripto">Cancelar</button>
-                <button class="btn-primary btn-sm" id="btn-save-cripto">💾 Salvar Cripto</button>
+                <button type="button" class="btn-outline btn-sm" data-modal-close="modal-add-cripto">Cancelar</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-save-cripto">💾 Salvar Cripto</button>
             </div>
         </div>
     </div>
 
     <!-- Modal: Adicionar/Editar Ação ou ETF Manual -->
-    <div id="modal-add-manual-asset" class="modal-overlay hidden">
+    <div id="modal-add-manual-asset" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-manual-title">
         <div class="modal-content" style="max-width: 480px;">
             <div class="modal-titlebar">
                 <div class="modal-titlebar-left">
                     <div class="modal-traffic-lights">
-                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="modal-add-manual-asset" aria-label="Fechar janela interna" title="Fechar"></button>
+                        <button type="button" class="modal-dot modal-dot-red" data-modal-close="modal-add-manual-asset" aria-label="Fechar diálogo" title="Fechar"></button>
                         <button type="button" class="modal-dot modal-dot-yellow" data-window-action="minimize" aria-label="Minimizar janela" title="Minimizar"></button>
                         <button type="button" class="modal-dot modal-dot-green" data-window-action="toggle-maximize" aria-label="Maximizar janela" title="Maximizar"></button>
                     </div>
@@ -1971,47 +1993,44 @@
                 <input type="hidden" id="manual-asset-edit-ticker" value="">
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div class="form-group">
-                        <label>Ticker</label>
-                        <input type="text" id="manual-ticker" class="modal-input" placeholder="Ex: PETR4, IVVB11" style="text-transform: uppercase;">
+                        <label for="manual-ticker">Ticker</label>
+                    <input type="text" id="manual-ticker" class="modal-input" placeholder="Ex: PETR4, IVVB11" style="text-transform: uppercase;">
                     </div>
                     <div class="form-group">
-                        <label>Nome / Empresa</label>
-                        <input type="text" id="manual-nome" class="modal-input" placeholder="Ex: Petrobras PN">
+                        <label for="manual-nome">Nome / Empresa</label>
+                    <input type="text" id="manual-nome" class="modal-input" placeholder="Ex: Petrobras PN">
                     </div>
                 </div>
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div class="form-group">
-                        <label>Quantidade</label>
-                        <input type="number" id="manual-quant" class="modal-input" step="1" placeholder="Ex: 100">
+                        <label for="manual-quant">Quantidade</label>
+                    <input type="number" id="manual-quant" class="modal-input" step="1" placeholder="Ex: 100">
                     </div>
                     <div class="form-group">
-                        <label>Preço Médio (R$)</label>
-                        <input type="number" id="manual-pm" class="modal-input" step="0.01" placeholder="Ex: 38.50">
+                        <label for="manual-pm">Preço Médio (R$)</label>
+                    <input type="number" id="manual-pm" class="modal-input" step="0.01" placeholder="Ex: 38.50">
                     </div>
                 </div>
             </div>
             <div class="modal-actions">
-                <button class="btn-outline btn-sm" data-modal-close="modal-add-manual-asset">Cancelar</button>
-                <button class="btn-primary btn-sm" id="btn-save-manual-asset">💾 Salvar Ativo</button>
+                <button type="button" class="btn-outline btn-sm" data-modal-close="modal-add-manual-asset">Cancelar</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-save-manual-asset">💾 Salvar Ativo</button>
             </div>
         </div>
     </div>
 
     <!-- === CHAT SIDEBAR LATERAL (persistente em todas as telas) === -->
-    <button class="chat-fab" id="btn-toggle-chat" title="Abrir chat com IA">
-        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-fab-avatar-img" alt="Kaguya" />
-        <span class="chat-fab-badge hidden" id="chat-fab-badge">1</span>
+    <button type="button" class="chat-fab" id="btn-toggle-chat" data-kaguya-state="idle" title="Abrir chat com IA" aria-label="Abrir chat com a Kaguya" aria-haspopup="dialog" aria-controls="chat-drawer" aria-expanded="false">
+        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-fab-avatar-img" alt="" aria-hidden="true" />
     </button>
 
-    <div class="chat-drawer" id="chat-drawer">
-        <!-- Drag handle for resize -->
-        <div class="chat-drawer-resize-handle" id="chat-resize-handle"></div>
+    <div class="chat-drawer" id="chat-drawer" role="dialog" aria-modal="true" aria-labelledby="chat-drawer-title" aria-hidden="true" inert>
 
         <!-- Conversation List Panel -->
         <div class="chat-conv-panel" id="chat-conv-panel">
             <div class="chat-conv-panel-header">
                 <span class="chat-conv-panel-title">Conversas</span>
-                <button class="chat-conv-new-btn" id="btn-new-conversation" title="Nova conversa">＋</button>
+                <button type="button" class="chat-conv-new-btn" id="btn-new-conversation" title="Nova conversa" aria-label="Nova conversa">＋</button>
             </div>
             <div class="chat-conv-list" id="chat-conv-list">
                 <!-- Populated by JS -->
@@ -2022,55 +2041,52 @@
         <div class="chat-main-area">
             <div class="chat-drawer-header">
                 <div class="chat-drawer-title">
-                    <span class="chat-drawer-avatar">
-                        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-drawer-avatar-img" alt="Kaguya" />
+                    <span class="chat-drawer-avatar" id="chat-drawer-avatar" data-kaguya-state="idle" aria-hidden="true">
+                        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-drawer-avatar-img" alt="" aria-hidden="true" />
                     </span>
                     <div>
-                        <div class="chat-drawer-name"><strong>Kaguya</strong> — Assistente IA</div>
-                        <div class="chat-drawer-status" id="chat-online-status">● Pronto para conversar</div>
+                        <div class="chat-drawer-name" id="chat-drawer-title"><strong>Kaguya</strong> — Princesa da Lua</div>
+                        <div class="chat-drawer-status" id="chat-online-status" role="status">● Pronto para conversar</div>
                     </div>
                 </div>
                 <div class="chat-drawer-actions">
-                    <div class="chat-strategy-badge hidden" id="chat-strategy-badge" title="Estratégia inferida">
-                        <span>🧠</span>
-                    </div>
-                    <button class="chat-drawer-btn" id="btn-close-chat" title="Fechar">✕</button>
+                    <button type="button" class="chat-drawer-btn" id="btn-close-chat" title="Fechar" aria-label="Fechar chat">✕</button>
                 </div>
             </div>
-            <div class="ai-chat-messages" id="ai-chat-messages">
+            <div class="ai-chat-messages" id="ai-chat-messages" role="log" aria-live="polite" aria-label="Mensagens do chat com a Kaguya">
                 <div class="ai-msg ai-msg-bot">
                     <div class="ai-msg-avatar">
                         <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="ai-msg-avatar-img" alt="Kaguya" />
                     </div>
                     <div class="ai-msg-bubble">
-                        Olá! Sou a <strong>Kaguya</strong>, sua assistente financeira no VS&amp;A. ✨<br><br>
+                        Olá, Diego! Sou a <strong>Kaguya</strong>, sua parceira aqui no VS&amp;A. 🌙<br><br>
                         Importe seus dados B3 e me pergunte qualquer coisa sobre seus investimentos, metas e estratégias!
                     </div>
                 </div>
             </div>
             <div class="ai-chat-input-wrapper">
-                <div class="ai-typing-indicator hidden" id="ai-typing">
+                <div class="ai-typing-indicator hidden" id="ai-typing" role="status">
                     <span class="ai-typing-dot"></span>
                     <span class="ai-typing-dot"></span>
                     <span class="ai-typing-dot"></span>
-                    <span class="ai-typing-text">Assistente está pensando...</span>
+                    <span class="ai-typing-text">Kaguya está pensando...</span>
                 </div>
                 <div class="ai-chat-input-row">
-                    <input type="text" id="ai-chat-input" class="ai-chat-input" placeholder="Pergunte sobre seus investimentos..." autocomplete="off" />
-                    <button class="ai-chat-send" id="btn-send-chat" title="Enviar">
+                    <label class="sr-only" for="ai-chat-input">Mensagem para a Kaguya</label><input type="text" id="ai-chat-input" class="ai-chat-input" placeholder="Pergunte sobre seus investimentos..." autocomplete="off">
+                    <button type="button" class="ai-chat-send" id="btn-send-chat" title="Enviar" aria-label="Enviar mensagem">
                         <span>➤</span>
                     </button>
                 </div>
             </div>
         </div>
     </div>
-    <div class="chat-drawer-overlay hidden" id="chat-overlay"></div>
+    <div class="chat-drawer-overlay hidden" id="chat-overlay" aria-hidden="true"></div>
 
 
     <!-- Reference to Template for Accordion Row -->
     <template id="template-asset-group">
         <div class="asset-group">
-            <div class="asset-group-header">
+            <div class="asset-group-header" role="button" tabindex="0" aria-expanded="false">
                 <div class="group-title">
                     <div class="group-icon">🏢</div>
                     <span class="group-name">FIIs</span>
@@ -2084,17 +2100,12 @@
                     <span class="group-stat-val total-val">R$ 0,00</span>
                 </div>
                 <div class="group-stat">
-                    <span class="group-stat-label">Variação ⓘ</span>
-                    <span class="group-stat-val var-pct negative">0,00% ▾</span>
-                </div>
-                <div class="group-stat">
-                    <span class="group-stat-label">Rentabilidade ⓘ</span>
-                    <span class="group-stat-val rent-pct positive">0,00% ↗</span>
+                    <span class="group-stat-label">Variação vs. custo</span>
+                    <span class="group-stat-val var-pct">—</span>
                 </div>
                 <div class="group-stat" style="text-align: right; width: 100%; align-items: flex-end;">
                     <span class="group-stat-label">% na carteira</span>
-                    <span class="group-stat-val part-pct" style="color: var(--text-secondary); font-weight: 500;">0% /
-                        25%</span>
+                    <span class="group-stat-val part-pct" style="color: var(--text-secondary); font-weight: 500;">—</span>
                 </div>
                 <div class="toggle-icon">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2113,9 +2124,7 @@
                             <th>Preço Atual</th>
                             <th>Variação</th>
                             <th>Saldo</th>
-                            <th>% Carteira</th>
-                            <th>% Ideal</th>
-                            <th>Comprar?</th>
+                            <th>% da carteira</th>
                         </tr>
                     </thead>
                     <tbody class="table-body">
@@ -2128,10 +2137,10 @@
     <!-- Template para Accordion de Rentabilidade Individual -->
     <template id="template-rentab-indiv">
         <div class="asset-group rentab-indiv-group">
-            <div class="asset-group-header">
+            <div class="asset-group-header" role="button" tabindex="0" aria-expanded="false">
                 <div class="group-title" style="min-width: 120px;">
                     <div class="group-icon rentab-indiv-icon">📊</div>
-                    <span class="group-name rentab-indiv-ticker">TICKER</span>
+                    <button type="button" class="group-name rentab-indiv-ticker">TICKER</button>
                 </div>
                 <div class="group-stat" style="width: 100px;">
                     <span class="group-stat-label">Classe</span>
@@ -2172,15 +2181,15 @@
     <!-- =============================================
          MODAL: RAIO-X DO ATIVO
          ============================================= -->
-    <div id="raiox-overlay" class="raiox-overlay hidden">
+    <div id="raiox-overlay" class="raiox-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="raiox-title">
         <div id="raiox-modal" class="raiox-modal">
             <!-- Title Bar (estilo janela nativa) -->
             <div class="raiox-titlebar">
                 <div class="raiox-titlebar-left">
                     <div class="raiox-traffic-lights">
-                        <span class="raiox-dot raiox-dot-red" id="raiox-close" title="Fechar"></span>
-                        <span class="raiox-dot raiox-dot-yellow"></span>
-                        <span class="raiox-dot raiox-dot-green"></span>
+                        <button type="button" class="raiox-dot raiox-dot-red" id="raiox-close" title="Fechar" aria-label="Fechar Raio-X do ativo"></button>
+                        <span class="raiox-dot raiox-dot-yellow" aria-hidden="true"></span>
+                        <span class="raiox-dot raiox-dot-green" aria-hidden="true"></span>
                     </div>
                     <span class="raiox-titlebar-text" id="raiox-title">TICKER — Raio-X</span>
                 </div>
@@ -2281,7 +2290,7 @@
                                 <span id="raiox-magic-pct-label">0% do número mágico</span>
                                 <span id="raiox-magic-faltam-label">Faltam 0 cotas → R$ 0,00</span>
                             </div>
-                            <div class="raiox-magic-progress-track">
+                            <div class="raiox-magic-progress-track" role="progressbar" aria-label="Progresso para o número mágico" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="raiox-magic-progress">
                                 <div class="raiox-magic-progress-fill" id="raiox-magic-progress-fill" style="width: 0%;"></div>
                             </div>
                         </div>
@@ -2303,7 +2312,7 @@
                 <div class="raiox-section">
                     <h3 class="raiox-section-title">📊 Proventos Mensais</h3>
                     <div class="raiox-chart-container" id="raiox-chart-wrap">
-                        <canvas id="raiox-proventos-chart"></canvas>
+                        <canvas id="raiox-proventos-chart" role="img" aria-label="Gráfico de proventos mensais do ativo">Gráfico de proventos mensais do ativo. Os valores também estão nas tabelas e cartões desta tela.</canvas>
                     </div>
                     <div id="raiox-no-proventos" class="raiox-empty-msg hidden">
                         Nenhum provento registrado para este ativo.
@@ -2356,7 +2365,12 @@
     </div>
 
     <script src="vendor/purify.min.js"></script>
+    <script src="format-utils.js"></script>
+    <script src="navigation-core.js"></script>
+    <script src="a11y-core.js"></script>
+    <script src="a11y-ui.js"></script>
     <script src="portfolio-core.js"></script>
+    <script src="income-core.js"></script>
     <script src="asset-classifier.js"></script>
     <script src="fii-segments.js"></script>
     <script src="goals-core.js"></script>
@@ -2365,6 +2379,9 @@
     <script src="health-ui.js"></script>
     <script src="analysis-core.js"></script>
     <script src="analysis-ui.js"></script>
+    <script src="position-core.js"></script>
+    <script src="fiscal-core.js"></script>
+    <script src="data-ui.js"></script>
     <script src="window-controls.js"></script>
     <script src="script.js"></script>
 </body>

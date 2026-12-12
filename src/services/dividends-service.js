@@ -11,17 +11,23 @@
  */
 const fs = require('fs');
 const path = require('path');
-const fetch = require('node-fetch');
+const {fetchWithTimeout} = require('./http-fetch');
+const {readJson, writeJson, isPlainObject} = require('./json-store');
 
 const CACHE_TTL_SECONDS = 86400; // 24 hours
 const REQUEST_TIMEOUT_MS = 10000;
 
 class DividendsService {
-    constructor() {
-        const { app } = require('electron');
-        const basePath = app
-            ? app.getPath('userData')
-            : path.join(require('os').homedir(), 'InvestAI');
+    constructor(options = {}) {
+        let basePath = options.basePath;
+        if (!basePath) {
+            try {
+                const { app } = require('electron');
+                basePath = app?.getPath ? app.getPath('userData') : null;
+            } catch (_) { /* plain Node tests inject basePath */ }
+        }
+        basePath ||= path.join(require('os').homedir(), 'InvestAI');
+        this.fetch = options.fetchImpl || fetchWithTimeout;
 
         this.cacheDir = path.join(basePath, 'data');
         this.cacheFile = path.join(this.cacheDir, 'next_dividends_cache.json');
@@ -30,32 +36,41 @@ class DividendsService {
             fs.mkdirSync(this.cacheDir, { recursive: true });
         }
 
+        this._inflight = new Map();
         this._cache = this._loadCache();
     }
 
     // ── Cache helpers ──────────────────────────────────────────────────────────
 
     _loadCache() {
-        try {
-            if (fs.existsSync(this.cacheFile)) {
-                return JSON.parse(fs.readFileSync(this.cacheFile, 'utf-8'));
-            }
-        } catch (e) {
-            console.warn('[DividendsService] Could not load cache:', e.message);
-        }
-        return {};
+        const valid = d => isPlainObject(d) && Object.entries(d).every(([ticker, entry]) =>
+            /^[A-Z0-9.\-]{1,20}$/.test(ticker) && isPlainObject(entry) &&
+            (entry.value === null || /^\d{2}\/\d{2}$/.test(entry.value)) && Number.isFinite(entry.timestamp));
+        return readJson(this.cacheFile, {fallback: {}, validate: valid, label: 'cache de proventos'}).data;
     }
 
     _saveCache() {
-        try {
-            fs.writeFileSync(this.cacheFile, JSON.stringify(this._cache, null, 2), 'utf-8');
-        } catch (e) {
-            console.warn('[DividendsService] Could not save cache:', e.message);
-        }
+        try { writeJson(this.cacheFile, this._cache); }
+        catch (e) { console.warn('[DividendsService] Could not save cache:', e.message); }
+    }
+
+    static cleanTicker(ticker) {
+        if (typeof ticker !== 'string') return null;
+        const clean = ticker.trim().replace(/\.SA$/i, '').toUpperCase();
+        return /^[A-Z0-9.\-]{1,20}$/.test(clean) ? clean : null;
+    }
+
+    async _readText(res) {
+        const text = await res.text();
+        if (text.length > 2 * 1024 * 1024) throw new Error('Resposta de proventos muito grande.');
+        return text;
     }
 
     _isFresh(entry) {
-        return entry && (Date.now() / 1000 - (entry.timestamp || 0)) < CACHE_TTL_SECONDS;
+        if (!entry || !Number.isFinite(entry.timestamp)) return false;
+        const age = Date.now() / 1000 - entry.timestamp;
+        const ttl = entry.value === null ? 3600 : CACHE_TTL_SECONDS;
+        return age >= 0 && age < ttl;
     }
 
     // ── Status Invest scraper ──────────────────────────────────────────────────
@@ -66,17 +81,14 @@ class DividendsService {
      * Returns a string "DD/MM" or null if unavailable.
      */
     async _fetchNextPaymentDate(ticker) {
-        const cleanTicker = ticker.replace(/\.SA$/i, '').toUpperCase();
-
-        // Status Invest has a public endpoint for FII dividends history.
-        // It returns JSON with fields including "pd" (payment date) in format "DD/MM/YYYY HH:mm"
-        const url = `https://statusinvest.com.br/fundo-imobiliario/payoutresult?code=${cleanTicker}&type=2&futureData=false`;
+        const cleanTicker = DividendsService.cleanTicker(ticker);
+        if (!cleanTicker) return null;
 
         const headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
             'Accept': 'application/json, text/plain, */*',
             'Accept-Language': 'pt-BR,pt;q=0.9',
-            'Referer': `https://statusinvest.com.br/fundos-imobiliarios/${cleanTicker.toLowerCase()}`,
+            'Referer': `https://statusinvest.com.br/fundos-imobiliarios/${encodeURIComponent(cleanTicker.toLowerCase())}`,
             'X-Requested-With': 'XMLHttpRequest',
         };
 
@@ -101,15 +113,15 @@ class DividendsService {
      */
     async _tryStatusInvestAPI(ticker, headers) {
         const endpoints = [
-            `https://statusinvest.com.br/fundo-imobiliario/payoutresult?code=${ticker}&type=2&futureData=true`,
-            `https://statusinvest.com.br/fundo-imobiliario/payoutresult?code=${ticker}&type=2`,
+            `https://statusinvest.com.br/fundo-imobiliario/payoutresult?code=${encodeURIComponent(ticker)}&type=2&futureData=true`,
+            `https://statusinvest.com.br/fundo-imobiliario/payoutresult?code=${encodeURIComponent(ticker)}&type=2`,
         ];
 
         for (const url of endpoints) {
             try {
-                const res = await fetch(url, { headers, timeout: REQUEST_TIMEOUT_MS });
+                const res = await this.fetch(url, { headers, timeout: REQUEST_TIMEOUT_MS });
                 if (!res.ok) continue;
-                const text = await res.text();
+                const text = await this._readText(res);
                 if (!text || text.trim().startsWith('<')) continue;
 
                 const data = JSON.parse(text);
@@ -137,10 +149,10 @@ class DividendsService {
      * This is the most reliable extraction method.
      */
     async _scrapeStatusInvestPage(ticker, headers) {
-        const url = `https://statusinvest.com.br/fundos-imobiliarios/${ticker.toLowerCase()}`;
+        const url = `https://statusinvest.com.br/fundos-imobiliarios/${encodeURIComponent(ticker.toLowerCase())}`;
 
         try {
-            const res = await fetch(url, {
+            const res = await this.fetch(url, {
                 headers: {
                     ...headers,
                     Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -149,7 +161,7 @@ class DividendsService {
             });
 
             if (!res.ok) return null;
-            const html = await res.text();
+            const html = await this._readText(res);
 
             // ── Strategy 1: Parse the hidden <input id="results"> JSON ──────────
             // Status Invest embeds dividend history as HTML-entity-encoded JSON.
@@ -186,14 +198,12 @@ class DividendsService {
 
             const today = new Date();
             today.setHours(0, 0, 0, 0);
-            const cutoff = new Date(today);
-            cutoff.setDate(cutoff.getDate() - 7); // allow up to 7 days in the past
 
             for (const slice of pagSlices) {
                 const dm = slice.match(/(\d{2}\/\d{2}\/\d{4})/);
                 if (dm) {
                     const parsed = this._parseDateString(dm[1]);
-                    if (parsed && parsed >= cutoff) {
+                    if (parsed && parsed >= today) {
                         const dd = String(parsed.getDate()).padStart(2, '0');
                         const mm = String(parsed.getMonth() + 1).padStart(2, '0');
                         console.log(`[DividendsService] ${ticker}: found ${dd}/${mm} via "Data Pagamento" label`);
@@ -212,16 +222,12 @@ class DividendsService {
     /**
      * From an array of dividend entries (Status Invest format),
      * pick the best "next payment date" (pd field).
-     * Prefers the earliest upcoming date; falls back to the most recent within 7 days.
+     * Prefers the earliest upcoming date; past dates are never returned.
      */
     _bestPaymentDateFromEntries(entries, ticker, source) {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
-        const cutoff = new Date(today);
-        cutoff.setDate(cutoff.getDate() - 7);
-
         const upcoming = [];
-        const recent = [];
 
         for (const entry of entries) {
             // Status Invest uses "pd" for payment date
@@ -230,11 +236,7 @@ class DividendsService {
             const parsed = this._parseDateString(rawDate);
             if (!parsed) continue;
 
-            if (parsed >= today) {
-                upcoming.push(parsed);
-            } else if (parsed >= cutoff) {
-                recent.push(parsed);
-            }
+            if (parsed >= today) upcoming.push(parsed);
         }
 
         if (upcoming.length > 0) {
@@ -246,46 +248,6 @@ class DividendsService {
             return `${dd}/${mm}`;
         }
 
-        if (recent.length > 0) {
-            recent.sort((a, b) => b - a);
-            const d = recent[0];
-            const dd = String(d.getDate()).padStart(2, '0');
-            const mm = String(d.getMonth() + 1).padStart(2, '0');
-            console.log(`[DividendsService] ${ticker}: recent payment ${dd}/${mm} (via ${source})`);
-            return `${dd}/${mm}`;
-        }
-
-        return null;
-    }
-
-    /**
-     * Recursively search an object for payment date fields.
-     */
-    _findPaymentDateInObject(obj, depth = 0) {
-        if (depth > 8 || !obj || typeof obj !== 'object') return null;
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const cutoff = new Date(today);
-        cutoff.setDate(cutoff.getDate() - 7);
-
-        const paymentKeys = ['pd', 'paymentDate', 'payment_date', 'datapagamento', 'dt_pagamento',
-                             'nextPayment', 'nextPaymentDate', 'proximo_pagamento'];
-
-        for (const key of Object.keys(obj)) {
-            const val = obj[key];
-            if (typeof val === 'string' && paymentKeys.some(k => key.toLowerCase().includes(k.toLowerCase().slice(0, 4)))) {
-                const parsed = this._parseDateString(val);
-                if (parsed && parsed >= cutoff) {
-                    const dd = String(parsed.getDate()).padStart(2, '0');
-                    const mm = String(parsed.getMonth() + 1).padStart(2, '0');
-                    return `${dd}/${mm}`;
-                }
-            }
-            if (typeof val === 'object' && val !== null) {
-                const found = this._findPaymentDateInObject(val, depth + 1);
-                if (found) return found;
-            }
-        }
         return null;
     }
 
@@ -301,14 +263,14 @@ class DividendsService {
         const brMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
         if (brMatch) {
             const d = new Date(parseInt(brMatch[3]), parseInt(brMatch[2]) - 1, parseInt(brMatch[1]));
-            if (!isNaN(d.getTime())) return d;
+            if (!isNaN(d.getTime()) && d.getDate() === parseInt(brMatch[1]) && d.getMonth() === parseInt(brMatch[2]) - 1) return d;
         }
 
         // YYYY-MM-DD or ISO
         const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
         if (isoMatch) {
             const d = new Date(parseInt(isoMatch[1]), parseInt(isoMatch[2]) - 1, parseInt(isoMatch[3]));
-            if (!isNaN(d.getTime())) return d;
+            if (!isNaN(d.getTime()) && d.getDate() === parseInt(isoMatch[3]) && d.getMonth() === parseInt(isoMatch[2]) - 1) return d;
         }
 
         return null;
@@ -323,14 +285,24 @@ class DividendsService {
      * Always non-blocking — stale cache is returned on errors.
      */
     async getNextPaymentDates(tickers) {
-        if (!tickers || tickers.length === 0) return {};
+        if (!Array.isArray(tickers) || tickers.length === 0) return {};
+        const cleanTickers = [...new Set(tickers.map(t => DividendsService.cleanTicker(t)).filter(Boolean))].slice(0, 50);
+        if (!cleanTickers.length) return {};
+        const flightKey = cleanTickers.slice().sort().join(',');
+        if (this._inflight.has(flightKey)) return this._inflight.get(flightKey);
+        const promise = this._getNextPaymentDates(cleanTickers).finally(() => this._inflight.delete(flightKey));
+        this._inflight.set(flightKey, promise);
+        return promise;
+    }
+
+    async _getNextPaymentDates(tickers) {
 
         const results = {};
         const toFetch = [];
 
         // Check cache first
         for (const ticker of tickers) {
-            const key = ticker.replace(/\.SA$/i, '').toUpperCase();
+            const key = ticker;
             const cached = this._cache[key];
             if (this._isFresh(cached)) {
                 results[key] = cached.value;
@@ -344,19 +316,22 @@ class DividendsService {
         console.log(`[DividendsService] Fetching ${toFetch.length} tickers from Status Invest: ${toFetch.join(', ')}`);
 
         // Fetch sequentially to avoid rate limiting (Status Invest is stricter)
-        for (const ticker of toFetch) {
+        for (const [index, ticker] of toFetch.entries()) {
             try {
                 const value = await this._fetchNextPaymentDate(ticker);
-                results[ticker] = value;
-                this._cache[ticker] = { value, timestamp: Date.now() / 1000 };
+                const stale = this._cache[ticker]?.value ?? null;
+                results[ticker] = value ?? stale;
+                // A transient null must not erase a known date. Cache null
+                // briefly only when there is no stale value to preserve.
+                if (value || !stale) this._cache[ticker] = { value, timestamp: Date.now() / 1000 };
                 if (value) console.log(`[Proventos] ${ticker}: próximo pagamento em ${value}.`);
             } catch (e) {
                 console.warn(`[DividendsService] Skipping ${ticker}:`, e.message);
                 results[ticker] = this._cache[ticker]?.value ?? null;
             }
 
-            // Polite delay between requests
-            await new Promise(r => setTimeout(r, 400));
+            // Polite delay between requests (not after the last one)
+            if (index < toFetch.length - 1) await new Promise(r => setTimeout(r, 400));
         }
 
         this._saveCache();
@@ -364,6 +339,8 @@ class DividendsService {
     }
 }
 
-// Singleton
-const dividendsService = new DividendsService();
-module.exports = { dividendsService };
+let singleton = null;
+module.exports = {
+    DividendsService,
+    get dividendsService() { return singleton ||= new DividendsService(); }
+};
