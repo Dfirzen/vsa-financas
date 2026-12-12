@@ -2697,17 +2697,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (emotion) {
             const src = `assets/kaguya/kaguya_${emotion}_avatar.png`;
-            const fabImg = fab?.querySelector('.chat-fab-avatar-img');
-            const drawerImg = drawerAvatar?.querySelector('.chat-drawer-avatar-img');
+            const fabImg = fab?.querySelector('.kaguya-fallback-img');
+            const drawerImg = drawerAvatar?.querySelector('.kaguya-fallback-img');
             if (fabImg) fabImg.src = src;
             if (drawerImg) drawerImg.src = src;
         }
+        window.KaguyaAvatar?.applyState(state, emotion);
         clearTimeout(kaguyaStateTimer);
         if (state === 'speaking') {
             kaguyaStateTimer = setTimeout(() => setKaguyaState('idle', 'curiosa'), 3000);
         }
     }
     window.setKaguyaState = setKaguyaState;
+    window.KaguyaAvatar?.mount(document);
+    setKaguyaState('waking', 'curiosa');
+    kaguyaStateTimer = setTimeout(() => setKaguyaState('idle', 'curiosa'), 5000);
 
     async function sendChatMessage() {
         if (!chatInput || !chatInput.value.trim()) return;

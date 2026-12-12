@@ -202,7 +202,7 @@ test('kaguya animada: estados, keyframes e movimento reduzido', () => {
     assert.match(a11y, /prefers-reduced-motion: reduce/);
     const html = read('renderer/index.html');
     assert.match(html, /id="btn-toggle-chat" data-kaguya-state="idle"/);
-    assert.match(html, /id="chat-drawer-avatar" data-kaguya-state="idle" aria-hidden="true"/);
+    assert.match(html, /id="chat-drawer-avatar" data-kaguya-state="idle" data-kaguya-avatar aria-hidden="true"/);
     // Avatar decorativo não polui leitor de tela; botão mantém rótulo.
     assert.match(html, /aria-label="Abrir chat com a Kaguya"/);
     const script = read('renderer/script.js');

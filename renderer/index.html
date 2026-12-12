@@ -375,6 +375,7 @@
                         <h2 class="vsa-title"><strong>V</strong> <strong>S</strong> <span class="vsa-amp">&amp;</span> <strong>A</strong></h2>
                         <span class="vsa-subtitle"><strong>V</strong>isão, <strong>S</strong>olidez <span class="vsa-amp-sub">&</span> <strong>A</strong>utonomia</span>
                     </div>
+                    <img src="assets/kaguya/kaguya-emblem.webp" class="kaguya-emblem" alt="" aria-hidden="true" title="Kaguya — Princesa da Lua" />
                 </div>
             </div>
 
@@ -430,7 +431,7 @@
                 </button>
                 <button type="button" class="sidebar-item nav-item" data-target="simulador"><span class="sidebar-icon" aria-hidden="true">📈</span><span class="sidebar-label">Simulador</span></button>
                 <button type="button" class="sidebar-item nav-item" data-target="analise">
-                    <span class="sidebar-icon" aria-hidden="true">🤖</span>
+                    <span class="sidebar-icon" aria-hidden="true"><img src="assets/kaguya/kaguya-menu-icon.webp" class="sidebar-kaguya-icon" alt="" /></span>
                     <span class="sidebar-label">Análise · Kaguya</span>
                     <span class="sidebar-badge-ai">AI</span>
                 </button>
@@ -2020,8 +2021,9 @@
     </div>
 
     <!-- === CHAT SIDEBAR LATERAL (persistente em todas as telas) === -->
-    <button type="button" class="chat-fab" id="btn-toggle-chat" data-kaguya-state="idle" title="Abrir chat com IA" aria-label="Abrir chat com a Kaguya" aria-haspopup="dialog" aria-controls="chat-drawer" aria-expanded="false">
-        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-fab-avatar-img" alt="" aria-hidden="true" />
+    <button type="button" class="chat-fab" id="btn-toggle-chat" data-kaguya-state="idle" data-kaguya-avatar title="Abrir chat com a Kaguya" aria-label="Abrir chat com a Kaguya" aria-haspopup="dialog" aria-controls="chat-drawer" aria-expanded="false">
+        <video class="kaguya-video chat-fab-avatar-img" src="assets/kaguya/kaguya-idle.mp4" poster="assets/kaguya/kaguya-poster.webp" autoplay muted loop playsinline aria-hidden="true" tabindex="-1"></video>
+        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-fab-avatar-img kaguya-fallback-img" alt="" aria-hidden="true" />
     </button>
 
     <div class="chat-drawer" id="chat-drawer" role="dialog" aria-modal="true" aria-labelledby="chat-drawer-title" aria-hidden="true" inert>
@@ -2041,8 +2043,9 @@
         <div class="chat-main-area">
             <div class="chat-drawer-header">
                 <div class="chat-drawer-title">
-                    <span class="chat-drawer-avatar" id="chat-drawer-avatar" data-kaguya-state="idle" aria-hidden="true">
-                        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-drawer-avatar-img" alt="" aria-hidden="true" />
+                    <span class="chat-drawer-avatar" id="chat-drawer-avatar" data-kaguya-state="idle" data-kaguya-avatar aria-hidden="true">
+                        <video class="kaguya-video chat-drawer-avatar-img" data-kaguya-when-visible="1" src="assets/kaguya/kaguya-idle.mp4" poster="assets/kaguya/kaguya-poster.webp" autoplay muted loop playsinline aria-hidden="true" tabindex="-1"></video>
+                        <img src="assets/kaguya/kaguya_curiosa_avatar.png" class="chat-drawer-avatar-img kaguya-fallback-img" alt="" aria-hidden="true" />
                     </span>
                     <div>
                         <div class="chat-drawer-name" id="chat-drawer-title"><strong>Kaguya</strong> — Princesa da Lua</div>
@@ -2383,6 +2386,7 @@
     <script src="fiscal-core.js"></script>
     <script src="data-ui.js"></script>
     <script src="window-controls.js"></script>
+    <script src="kaguya-avatar.js"></script>
     <script src="script.js"></script>
 </body>
 

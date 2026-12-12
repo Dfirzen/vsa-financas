@@ -85,6 +85,7 @@ somente dados sintéticos; a fixture no formato da B3 fica em
 | Layout app shell (sidebar/topbar fixos, só conteúdo rola) | `tests/layout-providers-kaguya.test.cjs`, `test:window`, `test:responsive` |
 | Provedores Nvidia/Meta, chave por provedor, migração e backup sem chaves | `tests/layout-providers-kaguya.test.cjs` |
 | Persona Kaguya e avatar animado (estados, movimento reduzido) | `tests/layout-providers-kaguya.test.cjs`, `test:a11y` |
+| Ícones Kaguya (menu/emblema) e vídeos por estado com fallback | `tests/kaguya-icons-animation.test.cjs`, `test:a11y`, `test:flows` |
 
 Lacunas justificadas: DPAPI, instalador NSIS, SmartScreen e o atualizador
 Windows só são totalmente validados em Windows real ou no CI Windows;
