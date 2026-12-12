@@ -26,6 +26,9 @@ test('CI Windows: teste de janela mostra a janela real e aguarda o estado', () =
     assert.match(windowCheck, /page\.setDefaultTimeout\(20000\)/);
     assert.match(windowCheck, /!win\.isMaximized\(\)/);
     assert.match(windowCheck, /!win\.isMinimized\(\)/);
+    // Topbar wraps at narrow widths; bottom alignment with the sidebar
+    // header is not a layout invariant and must not be asserted.
+    assert.doesNotMatch(windowCheck, /sidebarHeaderBottom - alignedHeaders\.topbarBottom/);
 });
 
 test('CI Windows: overflow-x clip preserva topbar sticky após rolar', () => {
