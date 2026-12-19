@@ -36,15 +36,15 @@
   "author": "Diego",
   "license": "MIT",
   "dependencies": {
-    "@anthropic-ai/sdk": "1.20.0",
-    "@google/genai": "3.9.0",
+    "@anthropic-ai/sdk": "1.21.0",
+    "@google/genai": "3.10.0",
     "chart.js": "4.6.3",
     "chartjs-plugin-datalabels": "2.2.0",
     "dompurify": "3.5.1",
     "electron-updater": "6.8.11",
     "gsap": "3.15.1",
-    "marked": "18.4.1",
-    "openai": "7.72.0",
+    "marked": "18.4.2",
+    "openai": "7.74.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
